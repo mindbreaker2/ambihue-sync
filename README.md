@@ -1,143 +1,80 @@
-# AmbiHue Sync TV
+# AmbiHue Sync
 
-**Ambilight on your screen. Hue around your room. Control it all from your TV.**
+**Extend your Philips TV's Ambilight to the Hue lights around your room.**
 
-[![Android TV](https://img.shields.io/badge/Android%20TV-API%2026%2B-3DDC84?logo=android&logoColor=white)](#requirements) [![Status](https://img.shields.io/badge/status-experimental%20alpha-orange)](#important) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![Release](https://img.shields.io/badge/release-0.8.3--HomeKit-3DDC84)](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-0.8.3-homekit) [![Android TV](https://img.shields.io/badge/Android%20TV-API%2026%2B-3DDC84?logo=android&logoColor=white)](#requirements) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[English](#whats-new-in-this-fork) · [Français](#français) · [Download / Télécharger](https://github.com/mindbreaker2/ambihue-sync/releases)
+[Download APK](https://github.com/mindbreaker2/ambihue-sync/releases/download/tv-0.8.3-homekit/AmbiHueSync-0.8.3-homekit.apk) · [Release notes](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-0.8.3-homekit) · [Français](#français)
 
-An unofficial fork of [doc-clemens/ambihue-sync](https://github.com/doc-clemens/ambihue-sync), an excellent Android TV app that reads a Philips TV’s Ambilight colours and sends them to Philips Hue lights through the Hue Bridge. Synchronisation runs **on the television**, without a PC, home automation server or cloud service during playback. Initial Hue discovery may optionally use the bridge discovery service.
+An unofficial fork of [doc-clemens/ambihue-sync](https://github.com/doc-clemens/ambihue-sync). AmbiHue reads the TV's Ambilight colours and sends them to Philips Hue through a Hue Bridge. Synchronisation runs on the TV; no always-on computer or home automation server is needed during playback.
 
-This fork focuses on **remote-control navigation, local lamp placement and easily accessible synchronisation settings**. The Hue Bridge is still required.
+> **Current release: 0.8.3-homekit.** This is the original APK that worked in the maintainer's physical test. The 0.9.0 alphas are experimental and have known regressions; they are not recommended for installation. Future development starts from the [0.8.3 source snapshot](https://github.com/mindbreaker2/ambihue-sync/tree/baseline/homekit-0.8.3), not from those alphas.
+>
+> **Security warning:** 0.8.3 is a historical release with an unauthenticated local web configuration interface on port 8099 and older networking dependencies. Use on a trusted isolated LAN only. Never expose this port to the Internet. Updating security without breaking the known working behaviour is a priority.
 
-<p align="center"><img src="docs/screenshots/fork-tv-settings.png" width="900" alt="French TV-mode settings UI with synchronisation mode, light strip and room controls"></p>
-<p align="center"><sub>Alpha.1 UI, rendered in a WebKit browser at 1920 × 1080 with simulated data (scaled to 1280 × 720). Not a photograph or a physical Android TV capture. The room, bridge and update rate shown are examples.</sub></p>
+<p align="center"><img src="docs/screenshots/tv-ready.jpg" alt="Illustration of the original TV status screen and settings QR code" width="800"></p>
+<p align="center"><sub>Original project illustration of the TV status screen. Example QR and IP; the HomeKit version includes additional controls and a pairing-code label.</sub></p>
 
-## What's new in this fork
+## Available in 0.8.3-homekit
 
-| Feature | Original app | This fork |
-|---|---|---|
-| Setup and settings | Phone via QR code | Settings directly on the TV with the remote; phone QR remains optional |
-| Enable / disable synchronisation | Sync mode in phone settings | Dedicated on/off control on TV home screen; restores previous active mode |
-| Lamp positions | Positions from the Hue Entertainment area | Local X/Z adjustment in a front-view TV wall with named lamps, quick position presets, save and reset per supported lamp |
-| Room orientation | Defined in the Hue app | Illustrative room plan with straight, left-corner or right-corner sofa; local preference only |
-| Hue Entertainment configuration | Defined in Hue | Still defined in Hue; local position overrides leave the bridge configuration unchanged |
-| Colour and movement | Brightness and existing smoothing engine | Independent, persistent Film/Game profiles with brightness, saturation, smoothing and colour-source preference |
-| Individual calibration | Hue positions and shared brightness | Local intensity and temporal response per compatible single-channel lamp; identity checked before saving |
-| Diagnostics | Basic status | Read-only local source and send rates, frame age, errors, sampled input and intended output RGB |
-| Language | English and German | English, German and French |
-| Sync reliability | Basic stream and frame handling | Valid-black frame handling, stale-input recovery, stricter stream ownership and area-limited restoration |
-| App identity | Original package and port | Separate test package and local port 8100; independent pairing and preferences |
+- **Ambilight → Hue:** compatible colour lamps follow the TV's Ambilight edge colours. The Hue Entertainment area supplies light membership and positions.
+- **Three sync modes:** With Ambilight, Always, Off. Shared brightness adjustment and Fast / Precise gradient strip behaviour.
+- **Phone setup and settings:** the TV displays a QR code leading to its local web assistant. Bridge pairing, Entertainment area selection, TV pairing and TV size are managed here.
+- **Quick on/off:** launcher toggle restores the previous active sync mode. A quick-settings tile is included on TVs that support third-party Android tiles.
+- **Apple Home / HomeKit switch:** the TV app shows a pairing code while unpaired. Add the accessory in Apple Home and control the sync mode. HomeKit was tested in one real setup; discovery and background operation can vary by TV/network.
 
-### Place your lights without changing Hue
+No local room editor, individual lamp calibration, independent Film/Game profiles, or 144 Hz lighting update guarantee is included in this release. These remain possible future improvements, not shipped features.
 
-<p align="center"><img src="docs/screenshots/fork-tv-room.png" width="900" alt="TV-mode room editor with front-view TV wall and numbered lights, left-corner sofa plan, sliders, save and restore controls"></p>
-<p align="center"><sub>Alpha.2 TV-mode UI rendered with synthetic example lamps (1920 × 1080 viewport, reduced to 1280 × 720). No physical TV, Hue bridge or private network details are used.</sub></p>
+## Setup and controls
 
-Choose a lamp and fine-tune its horizontal (**X**, left −1 to right +1) and vertical (**Z**, bottom −1 to top +1) position. On a touch/mouse screen, select a numbered marker or tap the editable front-view map to preview a new position, then explicitly save it. On TV, use the remote with the sliders and position buttons. Save the mapping in AmbiHue Sync, or restore its original Hue position. Depth is not used by the colour mapper. Multi-channel devices and gradient strips retain their existing geometry. The Hue Entertainment area defines membership and remains unchanged.
+<table align="center">
+  <tr><th>Setup / Configuration</th><th>Settings / Réglages</th></tr>
+  <tr><td valign="top"><img src="docs/screenshots/legacy-083-welcome.png" width="290" alt="0.8.3-homekit setup assistant rendered at mobile width"></td><td valign="top"><img src="docs/screenshots/legacy-083-settings.png" width="290" alt="0.8.3-homekit actual web interface with sync modes, strip modes and brightness"></td></tr>
+</table>
+<p align="center"><sub>Captures of the exact 0.8.3-homekit web interface rendered in WebKit at mobile width using synthetic data. Example area, reserved documentation address and update rate shown are fixtures, not a physical TV/phone measurement.</sub></p>
 
-The optional top-view room diagram helps you orient the TV and sofa. Choose **straight**, **left corner** or **right corner** (left/right as you sit facing the TV). The sofa shape is an illustrative, local preference only: it does not change any lamp coordinates, colours, Hue settings or the synchronisation engine. No room photo is imported and no depth is inferred.
-
-<p align="center"><img src="docs/screenshots/fork-phone-room.png" width="300" alt="Scrollable mobile room editor showing a right-corner sofa and numbered front-view light markers"></p>
-<p align="center"><sub>Alpha.2 phone-mode room editor rendered in a WebKit viewport scrolled to the map; simulated room data, not a physical phone screenshot.</sub></p>
-
-**Film and Game profiles** save brightness, saturation, smoothing and source independently. Existing settings migrate into Film; Game initially uses a 60 ms smoothing setting. They are not timing measurements and do not guarantee 60 Hz, 120 Hz or 144 Hz synchronisation; actual update cadence and latency depend on the TV, Ambilight API, Hue Bridge, network and light strip mode. The upstream engine targets about 25 updates/s in the normal Entertainment path. Gradient strip *Fast* uses fewer colour segments; *Precise* uses five colour points and may be slower.
-
-<p align="center"><img src="docs/screenshots/fork-phone-profiles.png" width="300" alt="Scrolled mobile settings page showing brightness, saturation, smoothing and Film or Game presets"></p>
-<p align="center"><sub>Alpha.1 phone-mode UI, 430 × 932 WebKit viewport scrolled to the response presets; synthetic values, not a physical phone screenshot.</sub></p>
-
-### Profiles, individual calibration and live diagnostics (alpha.3)
-
-<p align="center"><img src="docs/screenshots/alpha3-tv-profile.png" width="900" alt="TV settings with Film and Game profiles, brightness, saturation, smoothing and colour source controls"></p>
-
-Choose Auto, Processed (TV-styled Ambilight colours) or Measured (the named JointSpace colour layer; not a raw framebuffer). Auto prefers valid processed data and falls back only if unavailable or invalid; valid black is not a failure. Explicit modes do not silently substitute another source. Availability depends on TV firmware. If the television does not expose a readable Ambilight on/off state, automatic sync deliberately does not start; verify on your TV or choose Always explicitly.
-
-<p align="center"><img src="docs/screenshots/alpha3-tv-calibration.png" width="900" alt="TV room editor with per-lamp intensity and temporal response adjustment"></p>
-
-Calibrate compatible individual lights without changing Hue area membership. Identify the physical light manually in Hue, choose its numbered marker, and adjust position, intensity and response. Brightness at 100% is a multiplier of one, not a command for maximum rated lumens. The mapper now preserves intended weight gain while retaining strip fade. No automatic flashing or forced area takeover.
-
-<p align="center"><img src="docs/screenshots/alpha3-tv-diagnostics.png" width="900" alt="Read-only live diagnostic with source, rates, frame age, errors and received and intended sent RGB swatches"></p>
-<p align="center"><sub>All alpha.3 captures: actual WebKit-rendered TV-mode HTML with synthetic values. These are not measurements of physical lamps or a screenshot of Android TV hardware.</sub></p>
-
-The read-only diagnostic separates received colours, intended RGB and successfully submitted local DTLS frames, as well as REST outcomes for gradient strips. Reported rates and frame ages are local observations, **not** physical light output, packet delivery confirmation or display refresh. No 144 Hz claim. The web server uses bounded request sizes and workers; keep it private.
+1. Install the APK and open AmbiHue Sync on the TV.
+2. Scan the TV's QR code with a phone on the same local network.
+3. Connect the Hue Bridge, select an existing Entertainment area, pair the TV and confirm screen size.
+4. Select With Ambilight, Always or Off, and adjust brightness / gradient strip mode.
+5. For HomeKit, open Apple Home, choose Add Accessory → More Options, select AmbiHue Sync and enter the code shown on the TV.
 
 ## Requirements
 
-- Philips Android TV or Google TV with compatible Ambilight API (Android 8 / API 26 minimum).
-- A square Philips Hue Bridge with colour lamps and a **Hue Entertainment area** created in the Hue app.
-- TV, Hue Bridge and optional configuration phone on the same local network.
+- Philips Android TV or Google TV with a compatible Ambilight API (Android 8.0+, API 26 minimum).
+- Philips Hue Bridge and compatible colour lights, plus an Entertainment area configured in the Hue app.
+- TV, Bridge and phone on the trusted local network.
 
-<h2 id="important">Important · experimental alpha</h2>
+Do not run two synchronisation apps against the same Hue Entertainment area simultaneously. The app does not directly sample screen pixels: it uses the TV's Ambilight colour endpoints. Timing, colours and compatibility depend on the physical TV firmware, bridge and lamps; no physical refresh rate is guaranteed.
 
-> **Compatible hardware testing is still needed.** The APK has been built and checked for signing and alignment, with automated position, lifecycle, TV/phone web UI tests and Android lint. Actual Philips TV/Hue behaviour, latency, remote focus and image colour accuracy are not yet verified on physical hardware.
->
-> The fork has its own package, `io.github.doc_clemens.ambihue.tristan`. It uses local web port `8100` and does not import the original pairings. **Stop or disable the original app before opening/pairing the fork**. Both apps use a foreground service and boot receiver; only one synchronisation app can control a Hue Entertainment area at a time. Stop the fork before re-enabling the original.
+## Installation
 
-### Install
+Download the [original 0.8.3-homekit APK](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-0.8.3-homekit). Install using your usual Android TV sideload method, or with ADB after explicitly enabling network debugging on your own television. Turn debugging off afterwards. The original signed APK uses application ID `io.github.doc_clemens.ambihue` (version code 10002); the incompatible 0.9.0 test releases use a separate package.
 
-1. Download `AmbiHueSyncTV-0.9.0-tv-alpha.3.apk` from the fork's [alpha.3 release](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-alpha-0.9.0.3).
-2. On the TV, enable developer options (usually *Settings → System → About → Build*, press seven times), then enable USB/Network debugging. The exact menus vary by TV.
-3. Install ADB on your computer. Replace `TV_IP` in the commands with the TV’s actual local address, approve the connection prompt on your TV, then install:
-   ```bash
-   adb connect TV_IP:5555
-   adb install -r AmbiHueSyncTV-0.9.0-tv-alpha.3.apk
-   ```
-4. Open **AmbiHue Sync TV**, then choose *Settings on TV*. Pair the Hue Bridge (physical button), choose the existing Entertainment area, pair the TV with its displayed code, set screen size and test with Ambilight on. Or scan the optional QR code on a phone.
+## Source and validation
 
-The local release APK has a new fork-specific signing key. An Android update requires the same package and signing certificate. A debug/CI build with a different signature cannot replace the signed alpha with `adb install -r`. Do not uninstall a working version just to bypass this check without considering the loss of that app’s settings/pairings.
+This README describes the **downloadable 0.8.3-homekit release**, not the experimental code on the default branch. The historical source has been recovered and frozen in [baseline/homekit-0.8.3](https://github.com/mindbreaker2/ambihue-sync/tree/baseline/homekit-0.8.3). The APK is retained as originally built, with matching SHA-256; byte-for-byte reproducibility from the recovered source has not been demonstrated.
 
-### Build and privacy
-
-Open `android/` in Android Studio or build with JDK 17, Android SDK 34 and compatible Gradle (`gradle --no-daemon assembleRelease`). CI/debug builds may use a different signing key; the fork's release private key is not distributed.
-
-Settings on the TV use loopback. The optional phone page uses port 8100 and the QR token; keep both on your LAN. Do not expose the port to the Internet or share the QR token. The app does not modify Hue position/zone configuration when saving a local position.
+A [separate QA branch](https://github.com/mindbreaker2/ambihue-sync/tree/qa/homekit-083-baseline) is used for isolated regression testing. The original synchronization worker was exercised with a simulated Philips TV and real encrypted DTLS traffic to a mock Hue bridge; the historical HAP library was exercised through actual cryptographic pairing, switching and reconnect after restart. Android TV emulator validation remains a separate check, and none of these replaces physical lamp/TV testing. No testing is performed against the maintainer's parents' TV.
 
 ---
 
 ## Français
 
-**L’Ambilight sur l’écran, les couleurs Hue autour de vous, les réglages au bout de la télécommande.**
+**AmbiHue Sync étend les couleurs Ambilight de la télévision aux lampes Philips Hue.**
 
-Ce fork expérimental d’[AmbiHue Sync par doc-clemens](https://github.com/doc-clemens/ambihue-sync) conserve la synchronisation locale : l'application lit les couleurs de l'Ambilight et les transmet au pont Hue directement depuis le téléviseur Android/Google TV. Aucun PC, serveur Home Assistant ou cloud n'est nécessaire pendant la synchronisation ; la découverte initiale du pont peut utiliser le service de découverte Hue.
+[Télécharger la version 0.8.3-HomeKit](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-0.8.3-homekit). C'est le binaire original confirmé fonctionnel sur une installation réelle. Les alphas 0.9.0 restent expérimentales et ne sont pas recommandées.
 
-| Original | Nouveautés du fork |
-|---|---|
-| Assistant de configuration sur téléphone | Accès aux réglages directement sur la TV : navigation à la télécommande, QR facultatif |
-| Modes dans les réglages | Bouton activer/désactiver sur l’écran principal de la TV, avec restauration du mode actif précédent |
-| Positions de la zone Hue | Vue de face TV et meuble, identifiants des lampes, réglage X/Z local, raccourcis, enregistrement et restauration de la position Hue |
-| Orientation du salon | Petit plan de dessus avec canapé droit, angle gauche ou angle droit ; préférence locale et illustrative |
-| Luminosité et moteur de lissage | Profils Film et Jeu complets et indépendants : luminosité, saturation, lissage et source |
-| Calibration individuelle | Intensité et réactivité réglables par lampe compatible, enregistrement validé |
-| État simple | Diagnostic en direct : cadences, erreurs, âge des données et couleurs RGB locales |
-| Anglais / allemand | Français, anglais, allemand |
-| Gestion du flux d’origine | Images noires valides préservées, détection de données périmées, vérification de propriété du flux et restauration limitée à la zone |
+Fonctions disponibles : synchronisation avec Ambilight, mode Toujours ou Arrêt, réglage de la luminosité, modes Fast/Precise pour les rubans compatibles, configuration web via QR code, raccourci d'activation/désactivation sur la TV et interrupteur Apple Home (HomeKit). La disponibilité du raccourci et de HomeKit dépend du firmware. Les positions des lampes sont configurées dans la zone de loisir de l'application Hue, pas dans un éditeur propre à AmbiHue.
 
-Le pont Hue et une zone de divertissement déjà créée dans Hue restent nécessaires. Seules les lampes à canal unique compatibles disposent de positions locales modifiables ; les rubans gradient et autres géométries multicanal gardent leur placement d’origine. X représente gauche/droite, Z bas/haut, sans modification de la zone Hue physique. Sur écran tactile ou à la souris, toucher un repère numéroté sélectionne la lampe ; toucher une zone libre de la carte prépare une position sans l’enregistrer. Les flèches et curseurs restent disponibles sur TV.
+**Non disponible dans cette release :** éditeur de pièce, profils Film/Jeu indépendants, calibration individuelle et fréquence d'éclairage 144 Hz. Ces fonctions sont des pistes à valider ultérieurement.
 
-Le plan vu de dessus permet de choisir un canapé **droit, d’angle à gauche ou à droite** (assis face à la TV). Ce choix est mémorisé par le fork mais purement illustratif : il ne déplace aucune lampe, ne modifie pas ses couleurs et ne change pas la synchronisation. Pas d’import photo ni de calcul de profondeur.
+**Sécurité :** utiliser uniquement sur un réseau local de confiance. La configuration web historique n'authentifie pas les clients. Ne jamais exposer le port 8099 sur Internet. Cette release ne constitue pas un correctif de sécurité.
 
-Les profils Film/Jeu mémorisent indépendamment luminosité, saturation, lissage et source. Les réglages existants sont conservés dans Film ; Jeu commence avec un lissage de 60 ms. Ce réglage ne représente pas la latence totale ni un rafraîchissement à 144 Hz. Les performances réelles dépendent du téléviseur, du pont Hue et du mode de ruban. Le fork alpha a passé les tests automatisés, la compilation, le lint et la vérification de signature d'APK, mais n'a pas encore été testé sur une TV Philips physique avec des lampes Hue.
+Les futures modifications partent du [code de référence 0.8.3](https://github.com/mindbreaker2/ambihue-sync/tree/baseline/homekit-0.8.3), avec des tests isolés avant tout nouvel APK. La vraie télévision et le pont restent nécessaires pour valider la compatibilité matérielle finale.
 
-### Installation de l’alpha
+## Credits and license
 
-- Télécharger [`AmbiHueSyncTV-0.9.0-tv-alpha.3.apk`](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-alpha-0.9.0.3), puis l’installer par ADB (commandes ci-dessus) sur une Philips Android/Google TV compatible, Android 8 ou plus récent.
-- **Arrêter ou désactiver l’app originale avant de lancer et configurer le fork.** Une seule app doit piloter une même zone Hue à la fois. Le fork utilise un package séparé et ses propres associations ; il ne remplace pas l'app originale. Pour revenir à l'original, arrêter le fork d'abord.
-- Depuis **AmbiHue Sync TV**, ouvrir les réglages TV, associer le pont Hue et choisir la zone de divertissement, associer le téléviseur, vérifier la diagonale et lancer le test Ambilight. Le QR reste disponible pour la configuration mobile.
-- Maintenir le port local 8100 et le jeton du QR sur le réseau privé. Une mise à jour Android doit être signée avec le même certificat ; une version CI/debug signée différemment n'est pas interchangeable.
+Based on [AmbiHue Sync by doc-clemens](https://github.com/doc-clemens/ambihue-sync) (MIT). TV pairing is based on [Pylips](https://github.com/eslavnov/pylips). HomeKit support uses HAP-Java (MIT, included in the historical source and release license). See [LICENSE](LICENSE).
 
-### Calibration et diagnostic (alpha.3)
-
-La source automatique privilégie les données Ambilight traitées et utilise les couleurs mesurées uniquement si les données sont absentes/invalides. Une image noire valide reste noire. Les sources explicites ne basculent pas silencieusement ; le support réel dépend du firmware. Si l’état on/off Ambilight n’est pas lisible, le mode automatique ne démarre pas par sécurité ; vérifier sur le téléviseur ou choisir explicitement Toujours.
-
-Pour chaque lampe compatible, identifier physiquement la lampe dans Hue, sélectionner son repère et ajuster sa position, son intensité (0–100 %) et sa réactivité. Aucun clignotement automatique. Le calcul conserve désormais le gain prévu par les pondérations sans supprimer le fondu des rubans. 100 % signifie gain unitaire sur les couleurs calculées, et non puissance lumineuse maximale.
-
-Le diagnostic en lecture seule présente les couleurs reçues et calculées/envoyées, cadence de lecture et d’émission locale, âge, erreurs et compteurs REST distincts. Ce ne sont ni des mesures optiques, ni une garantie de réception, ni un mode 144 Hz. Les trois captures alpha.3 sont le rendu WebKit réel avec données fictives. Les limites de requêtes ont été renforcées ; le test réseau Android et les essais TV/Hue physiques restent à faire.
-
-## Credits and license / Crédits et licence
-
-- Original project: [doc-clemens/ambihue-sync](https://github.com/doc-clemens/ambihue-sync). Copyright © 2026 doc-clemens.
-- TV pairing scheme based on [Pylips](https://github.com/eslavnov/pylips), credited by the upstream author.
-- Fork: [mindbreaker2/ambihue-sync](https://github.com/mindbreaker2/ambihue-sync).
-- Released under the original [MIT license](LICENSE).
-
-<sub>Unofficial community project, not affiliated with or endorsed by Philips, TP Vision or Signify. Philips, Ambilight and Hue are trademarks of their respective owners. Projet communautaire non officiel, sans affiliation ni approbation par leurs marques.</sub>
+Unofficial project, not affiliated with Philips, TP Vision, Signify or Apple.
