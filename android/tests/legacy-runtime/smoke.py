@@ -66,9 +66,20 @@ def main():
     def foreground():
         out=shell("dumpsys","activity","activities")
         return any(PACKAGE in ln and "MainActivity" in ln and ("mResumedActivity" in ln or "topResumedActivity" in ln) for ln in out.splitlines())
+    # Bounded diagnostics: never emit the PIN, setup URL, XML, screenshots or raw logs.
+    dashboard_observation={"dump":"not-run"}
     def dashboard():
-        shell("uiautomator","dump",DEVICE_XML)
-        try:root=ET.fromstring(shell("cat",DEVICE_XML))
+        dashboard_observation.clear()
+        dashboard_observation["dump"]="requested"
+        try:
+            # Remove a stale file before every dump. Retain no artifact.
+            shell("rm","-f",DEVICE_XML)
+            dump=shell("uiautomator","dump",DEVICE_XML)
+            dashboard_observation["dump"]="success" if "dumped" in dump.lower() else "unconfirmed"
+            root=ET.fromstring(shell("cat",DEVICE_XML))
+        except (RuntimeError,ET.ParseError,subprocess.TimeoutExpired):
+            dashboard_observation["dump"]="unavailable"
+            raise
         finally:shell("rm","-f",DEVICE_XML)
         nodes=list(root.iter("node"))
         labels=[n.attrib.get(k,"") for n in nodes for k in ("text","content-desc")]
@@ -77,6 +88,13 @@ def main():
         pin=any(re.search(r"(?:HomeKit|Maison) · Code [0-9]{3}-[0-9]{2}-[0-9]{3}",s) for s in labels)
         started=any(re.fullmatch(r"(?:HomeKit|Maison) · Code [0-9]{3}-[0-9]{2}-[0-9]{3}",s) for s in labels)
         qr=any(n.attrib.get("class")=="android.widget.ImageView" for n in nodes) or any("QR" in s for s in labels)
+        dashboard_observation.update(
+            nodes=len(nodes), own_nodes=sum(n.attrib.get("package")==PACKAGE for n in nodes),
+            setup_title=setup, no_network=any(s in ("No network","Kein Netzwerk") for s in labels),
+            pin_present=pin, pin_label_waiting=pin and not started,
+            qr_image_nodes=sum(n.attrib.get("class")=="android.widget.ImageView" for n in nodes),
+            qr_description=any("QR" in s for s in labels),
+        )
         return setup,pin,started,qr
     def listener():
         # Legacy HAP binds a non-loopback emulator IP; adb forward to loopback
@@ -111,7 +129,22 @@ def main():
         check(before.get("version")==VERSION,"installed API version matches historical APK")
         check(before.get("ready") is False and before.get("huePaired") is False and before.get("tvPaired") is False,"fresh test profile unpaired")
         print("KNOWN SECURITY DEFECT: historical /api/state returns 200 without authentication; emulator only",flush=True)
-        retry(lambda:all((lambda d:(d[0],d[1],d[3]))(dashboard())),"actual native welcome / QR image / HomeKit PIN label")
+        try:
+            retry(lambda:all((lambda d:(d[0],d[1],d[3]))(dashboard())),"actual native welcome / QR image / HomeKit PIN label")
+        except AssertionError:
+            print("REDACTED NATIVE CHECK:",json.dumps(dashboard_observation,sort_keys=True),flush=True)
+            print("REDACTED HAP TCP LISTENER:",listener(),flush=True)
+            # Classify fixed app log phrases, not the contents (may include private data).
+            try:
+                raw=shell("logcat","-d","-t","500","-s","AmbiHue")
+                print("REDACTED HOMEKIT STATUS:",json.dumps({
+                    "starting":"HomeKit server starting" in raw,
+                    "startup_failed":"HomeKit startup failed" in raw,
+                    "library_unavailable":"HomeKit library unavailable" in raw,
+                    "no_address":"No local network address" in raw,
+                },sort_keys=True),flush=True)
+            except RuntimeError:print("REDACTED HOMEKIT STATUS: unavailable",flush=True)
+            raise
         check(True,"actual native welcome / QR image / HomeKit PIN label (redacted)")
         retry(lambda:dashboard()[2],"HomeKit label still waiting (startup not verified)",60)
         check(True,"HomeKit dashboard reports started (not pairing proof)")
