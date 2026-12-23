@@ -9,7 +9,7 @@ class R:
     def __enter__(self):return self
     def __exit__(self,*_):pass
 class Fake:
-    def __init__(self):self.installed=False;self.running=False;self.calls=[];self.http=[];self.qemu="1";self.device="tv";self.existing=False;self.abi="x86"
+    def __init__(self):self.installed=False;self.running=False;self.calls=[];self.http=[];self.qemu="1";self.device="tv";self.existing=False;self.abi="x86_64"
     def adb(self,cmd,**_):
         assert cmd[:3]==["adb","-s","emulator-5556"]
         self.calls.append(cmd[3:]);c=cmd[3:];out=""
@@ -62,7 +62,7 @@ class Tests(unittest.TestCase):
         f=Fake();f.device="phone"
         with self.assertRaises(AssertionError):self.go(f)
     def test_wrong_abi(self):
-        f=Fake();f.abi="x86_64"
+        f=Fake();f.abi="x86"
         with self.assertRaises(AssertionError):self.go(f)
     def test_existing(self):
         f=Fake();f.existing=True
