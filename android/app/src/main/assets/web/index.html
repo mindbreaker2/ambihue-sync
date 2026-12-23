@@ -101,9 +101,6 @@ footer{margin-top:28px;text-align:center;font-size:13px;color:var(--muted)}
 const de = (navigator.language || "en").toLowerCase().startsWith("de");
 const T = (d, e) => de ? d : e;
 const $app = document.getElementById("app");
-const q = new URLSearchParams(location.search);
-if (q.get("t")) { localStorage.setItem("ambihue-token", q.get("t")); history.replaceState(null, "", "/"); }
-const token = localStorage.getItem("ambihue-token");
 let S = {};               // state from the TV
 let step = null;          // current wizard step or "settings"
 let timers = [];
@@ -113,10 +110,9 @@ const STEPS = ["welcome", "bridge", "area", "tv", "lights", "test"];
 async function api(path, body) {
   const r = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
-    headers: { "X-Token": token || "", "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body)
   });
-  if (r.status === 403) { noToken(); throw new Error("token"); }
   return r.json();
 }
 const refresh = async () => (S = await api("state"));
@@ -129,12 +125,6 @@ function progress(name) {
   return `<div class="progress">${STEPS.map((_, k) => `<i class="${k <= i ? "on" : ""}"></i>`).join("")}</div>`;
 }
 function go(name) { step = name; (screens[name] || screens.settings)(); }
-
-function noToken() {
-  render(`<h1>${T("Bitte QR-Code scannen", "Please scan the QR code")}</h1>
-  <p>${T("Öffne die App „AmbiHue Sync“ auf dem Fernseher und scanne den QR-Code mit der Kamera deines Handys.",
-         "Open the “AmbiHue Sync” app on your TV and scan the QR code with your phone’s camera.")}</p>`);
-}
 
 /* ---------- Hue app guide (used in setup and in help) ---------- */
 const guide = () => `
@@ -445,8 +435,7 @@ async function lightsForm(wizard) {
 
 /* ---------- start ---------- */
 (async () => {
-  if (!token) return noToken();
-  try { await refresh(); } catch (e) { if (e.message !== "token") render(`<h1>${T("Fernseher nicht erreichbar", "TV not reachable")}</h1><p>${T("Ist das Handy im selben WLAN?", "Is your phone on the same Wi-Fi?")}</p>`); return; }
+  try { await refresh(); } catch (e) { render(`<h1>${T("Fernseher nicht erreichbar", "TV not reachable")}</h1><p>${T("Ist das Handy im selben WLAN?", "Is your phone on the same Wi-Fi?")}</p>`); return; }
   if (S.ready) go("settings");
   else if (!S.huePaired && !S.tvPaired) go("welcome");
   else if (!S.huePaired) go("bridge");

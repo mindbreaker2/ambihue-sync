@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
 /**
  * Phone setup & settings: a small web app served by the TV on http://<tv-ip>:8099/.
  * The page itself is static (assets/web/index.html); everything else goes through a JSON API
- * that only answers requests carrying the token from the QR code shown on the TV.
+ * accessible to devices on the local network.
  */
 class WebConfig(private val ctx: Context, private val prefs: Prefs) {
     private var server: ServerSocket? = null
@@ -74,8 +74,6 @@ class WebConfig(private val ctx: Context, private val prefs: Prefs) {
             val html = ctx.assets.open("web/index.html").use { it.readBytes() }
             return reply(c, 200, html, "text/html; charset=utf-8")
         }
-        val token = req.headers["x-token"] ?: req.query["t"]
-        if (token != prefs.webToken) return replyJson(c, 403, JSONObject().put("error", "token"))
         val out = runCatching { api(req) }.getOrElse { JSONObject().put("ok", false).put("error", it.message ?: it.javaClass.simpleName) }
         replyJson(c, 200, out)
     }
@@ -227,6 +225,6 @@ class WebConfig(private val ctx: Context, private val prefs: Prefs) {
         fun address(ctx: Context): String? = localIp()?.let { "http://$it:$PORT" }
 
         /** What the QR code on the TV points to. */
-        fun setupUrl(ctx: Context, prefs: Prefs): String? = address(ctx)?.let { "$it/?t=${prefs.webToken}" }
+        fun setupUrl(ctx: Context, prefs: Prefs): String? = address(ctx)?.let { "$it/" }
     }
 }

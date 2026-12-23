@@ -29,6 +29,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     private val screenOn = AtomicBoolean(true)
     private var worker: Thread? = null
     private var web: WebConfig? = null
+    private var homekit: HomeKitControl? = null
+    private val homekitExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile private var configChanged = true
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -51,6 +53,11 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         web = WebConfig(this, prefs).also { it.start() }
+        homekit = HomeKitControl(applicationContext)
+        homekitExecutor.scheduleWithFixedDelay({
+            val control = homekit
+            if (control != null && !HomeKitControl.started) control.start()
+        }, 0, 15, java.util.concurrent.TimeUnit.SECONDS)
         running.set(true)
         worker = Thread(::loop, "ambihue-sync").also { workerRef = it; it.start() }
     }
@@ -63,11 +70,14 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         runCatching { unregisterReceiver(screenReceiver) }
         prefs.unregister(this)
         web?.stop()
+        homekitExecutor.execute { homekit?.stop(); homekit = null }
+        homekitExecutor.shutdown()
         super.onDestroy()
     }
 
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
         configChanged = true
+        if (key == "mode") homekit?.changed()
         worker?.interrupt()
     }
 
@@ -280,6 +290,6 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (Prefs(c).mode != "off") runCatching { SyncService.start(c) }
+        runCatching { SyncService.start(c) }
     }
 }

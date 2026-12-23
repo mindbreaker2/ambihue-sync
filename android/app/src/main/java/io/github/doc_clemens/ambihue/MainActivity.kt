@@ -37,6 +37,8 @@ class MainActivity : Activity() {
     private lateinit var prefs: Prefs
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
+    private lateinit var homekitCode: TextView
+    private lateinit var syncButton: TextView
     private lateinit var pill: TextView
     private lateinit var url: TextView
     private lateinit var qr: ImageView
@@ -58,6 +60,25 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(Color.argb(60, 255, 255, 255)) }
         }
+        syncButton = text(21f, Color.WHITE, bold = true).apply {
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+                    cornerRadius = dp(24).toFloat(); setColor(Color.rgb(85, 75, 170))
+                    setStroke(dp(3), Color.WHITE)
+                })
+                addState(intArrayOf(), GradientDrawable().apply {
+                    cornerRadius = dp(24).toFloat(); setColor(Color.argb(100, 255, 255, 255))
+                })
+            }
+            setOnClickListener {
+                SyncControl.toggle(this@MainActivity)
+                refresh()
+            }
+        }
+        homekitCode = text(17f, Color.WHITE).apply { setPadding(0, dp(12), 0, 0) }
         url = text(15f, Color.argb(170, 255, 255, 255)).apply { setPadding(0, dp(28), 0, 0) }
 
         val left = LinearLayout(this).apply {
@@ -65,6 +86,11 @@ class MainActivity : Activity() {
             addView(text(18f, Color.argb(190, 255, 255, 255)).apply { text = getString(R.string.app_name); letterSpacing = 0.08f; setPadding(0, 0, 0, dp(10)) })
             addView(title); addView(subtitle)
             addView(FrameLayout(this@MainActivity).apply { setPadding(0, dp(28), 0, 0); addView(pill, FrameLayout.LayoutParams(-2, -2)) })
+            addView(FrameLayout(this@MainActivity).apply {
+                setPadding(0, dp(18), 0, 0)
+                addView(syncButton, FrameLayout.LayoutParams(-2, -2))
+            })
+            addView(homekitCode)
             addView(url)
         }
 
@@ -104,11 +130,22 @@ class MainActivity : Activity() {
     override fun onPause() { visible = false; super.onPause() }
 
     private fun refresh() {
+        syncButton.visibility = if (prefs.ready) View.VISIBLE else View.GONE
+        homekitCode.visibility = View.VISIBLE
+        val french = java.util.Locale.getDefault().language == "fr"
+        val homePin = getSharedPreferences("homekit_identity", Context.MODE_PRIVATE).getString("pin", null)
+        homekitCode.text = (if (french) "Maison · Code " else "HomeKit · Code ") +
+            (homePin ?: "—") + (if (!HomeKitControl.started) " · " + (if (french) "en attente" else "waiting") else "")
+        syncButton.text = if (prefs.mode == "off") {
+            if (french) "Activer la synchronisation" else t("Synchronisierung einschalten", "Enable synchronization")
+        } else {
+            if (french) "Désactiver la synchronisation" else t("Synchronisierung ausschalten", "Disable synchronization")
+        }
         val u = WebConfig.setupUrl(this, prefs)
         if (u != shownUrl) {
             shownUrl = u
             if (u != null) qr.setImageBitmap(qrBitmap(u, 520)) else qr.setImageDrawable(null)
-            url.text = u?.substringBefore("/?") ?: ""
+            url.text = u ?: ""
         }
         if (u == null) {
             title.text = t("Kein Netzwerk", "No network")

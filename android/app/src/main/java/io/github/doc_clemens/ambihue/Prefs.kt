@@ -35,10 +35,17 @@ class Prefs(ctx: Context) {
         get() = runCatching { JSONObject(p.getString("lights", "{}")!!) }.getOrDefault(JSONObject())
         set(v) = p.edit().putString("lights", v.toString()).apply()
 
-    /** Secret in the QR code; the phone page needs it for every API call. */
-    val webToken: String
-        get() = p.getString("web_token", null) ?: java.util.UUID.randomUUID().toString().replace("-", "").take(20)
-            .also { p.edit().putString("web_token", it).apply() }
+    /** Preserve the active mode across changes made by the TV or HomeKit. */
+    @Synchronized fun setSyncEnabled(enabled: Boolean) {
+        val current = mode
+        if (enabled && current == "off") {
+            mode = p.getString("last_active_mode", "ambilight")?.takeIf { it == "always" || it == "ambilight" } ?: "ambilight"
+        } else if (!enabled && current != "off") {
+            p.edit().putString("last_active_mode", current).putString("mode", "off").apply()
+        }
+    }
+
+    fun toggleSync() = setSyncEnabled(mode == "off")
 
     fun resetPairing() = p.edit().remove("tv_user").remove("tv_pass").remove("bridge_ip").remove("app_key")
         .remove("client_key").remove("area_id").remove("area_name").apply()
