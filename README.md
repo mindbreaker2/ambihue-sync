@@ -50,7 +50,7 @@ The optional top-view room diagram helps you orient the TV and sofa. Choose **st
 
 <p align="center"><img src="docs/screenshots/alpha3-tv-profile.png" width="900" alt="TV settings with Film and Game profiles, brightness, saturation, smoothing and colour source controls"></p>
 
-Choose Auto, Processed (TV-styled Ambilight colours) or Measured (the named JointSpace colour layer; not a raw framebuffer). Auto prefers valid processed data and falls back only if unavailable or invalid; valid black is not a failure. Explicit modes do not silently substitute another source. Availability depends on TV firmware.
+Choose Auto, Processed (TV-styled Ambilight colours) or Measured (the named JointSpace colour layer; not a raw framebuffer). Auto prefers valid processed data and falls back only if unavailable or invalid; valid black is not a failure. Explicit modes do not silently substitute another source. Availability depends on TV firmware. If the television does not expose a readable Ambilight on/off state, automatic sync deliberately does not start; verify on your TV or choose Always explicitly.
 
 <p align="center"><img src="docs/screenshots/alpha3-tv-calibration.png" width="900" alt="TV room editor with per-lamp intensity and temporal response adjustment"></p>
 
@@ -127,7 +127,7 @@ Les profils Film/Jeu mémorisent indépendamment luminosité, saturation, lissag
 
 ### Calibration et diagnostic (alpha.3)
 
-La source automatique privilégie les données Ambilight traitées et utilise les couleurs mesurées uniquement si les données sont absentes/invalides. Une image noire valide reste noire. Les sources explicites ne basculent pas silencieusement ; le support réel dépend du firmware.
+La source automatique privilégie les données Ambilight traitées et utilise les couleurs mesurées uniquement si les données sont absentes/invalides. Une image noire valide reste noire. Les sources explicites ne basculent pas silencieusement ; le support réel dépend du firmware. Si l’état on/off Ambilight n’est pas lisible, le mode automatique ne démarre pas par sécurité ; vérifier sur le téléviseur ou choisir explicitement Toujours.
 
 Pour chaque lampe compatible, identifier physiquement la lampe dans Hue, sélectionner son repère et ajuster sa position, son intensité (0–100 %) et sa réactivité. Aucun clignotement automatique. Le calcul conserve désormais le gain prévu par les pondérations sans supprimer le fondu des rubans. 100 % signifie gain unitaire sur les couleurs calculées, et non puissance lumineuse maximale.
 
