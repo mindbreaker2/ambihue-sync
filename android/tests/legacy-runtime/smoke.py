@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Read-only baseline checks of exact historical APK on dedicated Android TV."""
-import argparse, hashlib, http.client, ipaddress, json, pathlib, re, subprocess, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+import argparse, hashlib, http.client, ipaddress, json, pathlib, re, struct, subprocess, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
 PACKAGE="io.github.doc_clemens.ambihue"
 MAIN=PACKAGE+"/.MainActivity"
 VERSION="0.8.3-homekit"
@@ -35,6 +35,28 @@ def screen_flags(text):
     started=any(re.fullmatch(pattern,x,re.I) for x in lines)
     return title,pin,started
 
+def effective_wm(text, kind):
+    # wm prints a physical value and, if set, a logical override. Do not silently
+    # accept unparseable emulator geometry or infer it from the image name.
+    pattern = r"(Physical|Override) " + kind + r": (" + (r"[0-9]+x[0-9]+" if kind == "size" else r"[0-9]+") + r")"
+    values={}
+    for line in text.splitlines():
+        match=re.fullmatch(pattern,line.strip())
+        if not match or match[1] in values:raise ValueError("unrecognized display geometry")
+        values[match[1]]=match[2]
+    if "Physical" not in values:raise ValueError("missing physical display geometry")
+    return values,values.get("Override",values["Physical"])
+def wa_config(text):
+    matches=[line[8:].strip().split("-") for line in text.splitlines() if line.startswith("config: ")]
+    if len(matches)!=1:raise ValueError("unrecognized Android display configuration")
+    qualifiers=matches[0]
+    return {"landscape":"land" in qualifiers,"television":"television" in qualifiers,
+            "navigation":next((x for x in qualifiers if x in ("dpad","nonav","trackball","wheel")),None),
+            "width_dp":next((int(x[1:-2]) for x in qualifiers if re.fullmatch(r"w[0-9]+dp",x)),None),
+            "height_dp":next((int(x[1:-2]) for x in qualifiers if re.fullmatch(r"h[0-9]+dp",x)),None)}
+def png_dimensions(raw):
+    if len(raw)<33 or raw[:8]!=b"\x89PNG\r\n\x1a\n" or raw[8:16]!=b"\x00\x00\x00\x0dIHDR":raise ValueError("invalid screencap PNG header")
+    return struct.unpack(">II",raw[16:24])
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--serial",required=True)
@@ -55,6 +77,12 @@ def main():
     check(shell("getprop","ro.build.version.sdk")=="36","Android API 36")
     check(shell("getprop","ro.product.cpu.abi")=="x86_64","official x86_64 image")
     check(shell("getprop","sys.boot_completed")=="1","Android boot complete")
+    sizes,size=effective_wm(shell("wm","size"),"size")
+    densities,density=effective_wm(shell("wm","density"),"density")
+    config=wa_config(shell("am","get-config"))
+    print("EMULATOR TV PROFILE:",json.dumps({"sizes":sizes,"densities":densities,**config},sort_keys=True),flush=True)
+    check(size=="1920x1080" and density=="320" and config["landscape"] and config["television"],
+          "1080p xhdpi generic Android TV in landscape (960x540dp nominal)")
     check(f"package:{PACKAGE}" not in shell("pm","list","packages",PACKAGE).splitlines(),"clean emulator install target")
     installed=False;port=None
     def get(path):
@@ -96,29 +124,33 @@ def main():
         # PIN is private emulator data and never printed or retained as an artifact.
         setup,pin,started=screen_flags("\n".join(labels))
         qr=any(n.attrib.get("class")=="android.widget.ImageView" for n in nodes) or any("QR" in s for s in labels)
-        # Some television images expose view geometry but omit visible text from
-        # accessibility. Fall back to OCR of an actual emulator screenshot;
-        # screenshot/PIN/URL are kept solely in RAM and never printed/uploaded.
-        ocr_ok=False
-        if not (setup and pin and started):
-            try:
-                capture=subprocess.run(["adb","-s",args.serial,"exec-out","screencap","-p"],capture_output=True,timeout=10)
-                if capture.returncode==0 and capture.stdout.startswith(b"\x89PNG\r\n\x1a\n") and len(capture.stdout)<16*1024*1024:
+        # Sample an actual framebuffer and record only PNG dimensions/booleans.
+        # OCR is still a fallback; screenshot/PIN/URL never leave process RAM.
+        xml_setup,xml_pin,xml_started=setup,pin,started
+        ocr_ok=False;ocr_setup=None;ocr_pin=None;ocr_started=None;frame=None
+        try:
+            capture=subprocess.run(["adb","-s",args.serial,"exec-out","screencap","-p"],capture_output=True,timeout=10)
+            if capture.returncode==0 and len(capture.stdout)<16*1024*1024:
+                frame=png_dimensions(capture.stdout)
+                if not (setup and pin and started):
                     ocr=subprocess.run(["tesseract","stdin","stdout","--psm","11"],input=capture.stdout,capture_output=True,timeout=15)
                     if ocr.returncode==0:
-                        t,p,st=screen_flags(ocr.stdout.decode(errors="replace"));ocr_ok=True
-                        # Require one source to show both title and PIN. Never
-                        # manufacture success by combining unrelated screens.
-                        if t and p:setup,pin,started=t,p,st
-            except (OSError,subprocess.TimeoutExpired):pass
+                        ocr_setup,ocr_pin,ocr_started=screen_flags(ocr.stdout.decode(errors="replace"));ocr_ok=True
+                        # One source must show both title and PIN; don't merge sources.
+                        if ocr_setup and ocr_pin:setup,pin,started=ocr_setup,ocr_pin,ocr_started
+        except (OSError,ValueError,subprocess.TimeoutExpired):pass
         dashboard_observation.update(
             nodes=len(nodes), own_nodes=sum(n.attrib.get("package")==PACKAGE for n in nodes),
+            textview_nodes=sum(n.attrib.get("class")=="android.widget.TextView" for n in nodes),
             setup_title=setup, no_network=any(s in ("No network","Kein Netzwerk") for s in labels),
             pin_present=pin, pin_label_waiting=pin and not started,
             qr_image_nodes=sum(n.attrib.get("class")=="android.widget.ImageView" for n in nodes),
-            qr_description=any("QR" in s for s in labels),ocr_observed=ocr_ok,
+            qr_description=any("QR" in s for s in labels), frame_pixels=frame,
+            xml_title=xml_setup,xml_pin=xml_pin,xml_started=xml_started,
+            ocr_observed=ocr_ok,ocr_title=ocr_setup,ocr_pin=ocr_pin,ocr_started=ocr_started,
         )
-        return setup,pin,started,qr
+        # Don't attest the TV layout against a screenshot of another resolution.
+        return setup,pin,started,qr and frame==(1920,1080)
     def listener():
         # Legacy HAP binds a non-loopback emulator IP; adb forward to loopback
         # can falsely report failure. Inspect actual device listener instead.
@@ -168,7 +200,8 @@ def main():
                 },sort_keys=True),flush=True)
             except RuntimeError:print("REDACTED HOMEKIT STATUS: unavailable",flush=True)
             raise
-        check(True,"actual native welcome / QR image / HomeKit PIN label (redacted)")
+        print("REDACTED NATIVE CHECK:",json.dumps(dashboard_observation,sort_keys=True),flush=True)
+        check(True,"actual native welcome / QR image / HomeKit PIN label on 1080p framebuffer (redacted)")
         retry(lambda:dashboard()[2],"HomeKit label still waiting (startup not verified)",60)
         check(True,"HomeKit dashboard reports started (not pairing proof)")
         # If shell lacks socket visibility, do not claim independent HAP verification.

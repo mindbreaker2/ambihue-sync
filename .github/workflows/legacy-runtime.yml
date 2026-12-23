@@ -88,8 +88,12 @@ jobs:
           export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
           export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          printf 'no\n' | avdmanager create avd --force --name ambihue-legacy --package "$IMAGE" --path "$ANDROID_AVD_HOME/ambihue-legacy.avd"
+          # Explicit generic Google Android TV hardware, not the SDK's default profile.
+          device_list="$(avdmanager list device)"
+          grep -Fq '"tv_1080p"' <<< "$device_list" || { echo "Required generic Android TV 1080p hardware profile unavailable"; exit 1; }
+          avdmanager create avd --force --name ambihue-legacy --package "$IMAGE" --device 'tv_1080p' --path "$ANDROID_AVD_HOME/ambihue-legacy.avd" </dev/null
           test -f "$ANDROID_AVD_HOME/ambihue-legacy.avd/config.ini"
+          grep -E '^(hw\.device\.name|hw\.lcd\.(width|height|density)|hw\.initialOrientation|skin\.name) *=' "$ANDROID_AVD_HOME/ambihue-legacy.avd/config.ini" || true
           # Some command-line tool revisions register the AVD elsewhere. Both paths are runner-private.
           if [ ! -f "$ANDROID_AVD_HOME/ambihue-legacy.ini" ]; then
             printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-36\n' "$ANDROID_AVD_HOME/ambihue-legacy.avd" > "$ANDROID_AVD_HOME/ambihue-legacy.ini"
