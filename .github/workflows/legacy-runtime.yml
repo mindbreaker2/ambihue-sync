@@ -24,6 +24,30 @@ jobs:
           printf 'KOTLIN_TEST_CACHE=%s\nBC_TEST_CACHE=%s\n' "$cache" "$cache" >> "$GITHUB_ENV"
       - name: Exercise actual historical sync worker and encrypted DTLS mock bridge
         run: android/tests/legacy-sync/run-local.sh android/app/src/main/java/io/github/doc_clemens/ambihue
+  golden-homekit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Compile historical source, not a release artifact
+        working-directory: android
+        run: gradle --no-daemon assembleDebug
+      - name: Check identity and actual encrypted HAP pair/reconnect on loopback
+        run: |
+          android/tests/homekit/run-local.sh
+          python3 -m venv "$RUNNER_TEMP/hap-venv"
+          "$RUNNER_TEMP/hap-venv/bin/python" -m pip --disable-pip-version-check install 'aiohomekit==4.0.1'
+          HAP_TEST_PYTHON="$RUNNER_TEMP/hap-venv/bin/python" android/tests/homekit/run-loopback.sh
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 30
