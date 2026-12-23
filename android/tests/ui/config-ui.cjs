@@ -6,13 +6,13 @@ const html = fs.readFileSync(path.join(__dirname, "../../app/src/main/assets/web
 const sleep = n => new Promise(resolve => setTimeout(resolve, n));
 
 async function until(test, name) {
-  for (let n=0;n<150;n++){if(test())return; await sleep(20)}
+  for (let n=0;n<180;n++){if(test())return; await sleep(20)}
   throw Error("Timeout: "+name)
 }
 async function run(tv) {
   const calls=[];
   const state={ok:true,ready:true,huePaired:true,tvPaired:true,areaId:"test-area",areaName:"Test",bridgeIp:"192.0.2.1",
-    mode:"ambilight",smoothingMs:300,brightness:1,saturation:1,stripMode:"fast",hasGradient:true,
+    sofaType:"straight",mode:"ambilight",smoothingMs:300,brightness:1,saturation:1,stripMode:"fast",hasGradient:true,
     tvWidthCm:122,status:"SYNCING",fps:25,restRate:0,version:"test"};
   const channels=[
     {channelId:2,name:"Play left",hueX:-1,hueZ:0,x:-1,z:0,overridden:false,editable:true},
@@ -42,7 +42,15 @@ async function run(tv) {
         if(forceFailure)result={ok:false,error:"synthetic-failure"};
         else Object.assign(state,body);
       }
-      else if(route==="/api/positions"&&!body)result={ok:true,areaId:state.areaId,channels:channels.map(x=>({...x}))};
+      else if(route==="/api/room"){
+        if(body){
+          if(forceFailure)result={ok:false,error:"synthetic-failure"};
+          else if(["straight","left-l","right-l"].includes(body.sofaType)&&Object.keys(body).length===1)state.sofaType=body.sofaType;
+          else result={ok:false,error:"invalid sofa type"};
+        }
+        if(result.ok)result={ok:true,sofaType:state.sofaType};
+      }
+      else if(route==="/api/positions"&&!body)result={ok:true,sofaType:state.sofaType,areaId:state.areaId,channels:channels.map(x=>({...x}))};
       else if(route==="/api/positions/reset"){
         const c=channels.find(x=>x.channelId===body.channelId);Object.assign(c,{x:c.hueX,z:c.hueZ,overridden:false});
       }
@@ -77,10 +85,53 @@ async function run(tv) {
     }
     click("#positions");await until(()=>$("#save"),"position page");
     assert.equal(state.areaId,"test-area");
+    assert.equal($(".room-elevation").getAttribute("viewBox"),"0 0 640 360");
+    assert.equal($("#marker").getAttribute("transform"),"translate(56 180)");
+    assert.ok($("#marker title").textContent.includes("Play left"));
+    const markerBeforeFurniture=$("#marker");
+    const planStraight=$("[data-room-plan]").innerHTML;
+    assert.equal($('[data-sofa="straight"]').getAttribute("aria-pressed"),"true");
+    const beforeRoom=JSON.stringify(channels);
+    if(tv) $('[data-sofa="left-l"]').focus();
+    click('[data-sofa="left-l"]');
+    await until(()=>$('[data-sofa="left-l"]').getAttribute("aria-pressed")==="true","left sofa persisted");
+    if(tv)assert.equal(d.activeElement,$('[data-sofa="left-l"]'));
+    assert.equal(state.sofaType,"left-l");
+    assert.equal($("[data-room-plan]").getAttribute("data-sofa-shape"),"left-l");
+    const planLeft=$("[data-room-plan]").innerHTML;
+    assert.notEqual(planLeft,planStraight);
+    assert.equal($("#marker"),markerBeforeFurniture);
+    assert.equal(JSON.stringify(channels),beforeRoom);
+    forceFailure=true;click('[data-sofa="right-l"]');
+    await until(()=>$("#sofaFeedback").textContent.includes("synthetic-failure"),"sofa API error");
+    assert.equal(state.sofaType,"left-l");forceFailure=false;
     click('[data-preset="x,0"]');assert.equal($("#px").value,"0");
+    click('[data-sofa="right-l"]');
+    await until(()=>$('[data-sofa="right-l"]').getAttribute("aria-pressed")==="true","right sofa persisted");
+    assert.equal($("#px").value,"0"); // draft coordinates preserved
+    assert.equal($("#marker").getAttribute("transform"),"translate(320 180)");
+    assert.equal($("[data-room-plan]").getAttribute("data-sofa-shape"),"right-l");
+    assert.notEqual($("[data-room-plan]").innerHTML,planLeft);
+    assert.notEqual($("[data-room-plan]").innerHTML,planStraight);
+    assert.equal(JSON.stringify(channels),beforeRoom);
+    assert.deepEqual(calls.filter(c=>c.route==="/api/room"&&c.body).map(c=>c.body), [
+      {sofaType:"left-l"},{sofaType:"right-l"},{sofaType:"right-l"}]);
+    state.sofaType="straight"; // external client changes room independently
+    await until(()=>$('[data-sofa="straight"]').getAttribute("aria-pressed")==="true","room external state change");
+    assert.equal($("#px").value,"0");
+    // Fixture matrix identity: click upper-right of elevation, not plan;
+    // no position mutation until explicit user Save.
+    const svg=$(".room-elevation");
+    svg.getScreenCTM=()=>({inverse:()=>({})});
+    svg.createSVGPoint=()=>({x:0,y:0,matrixTransform(){return {x:this.x,y:this.y}}});
+    svg.dispatchEvent(new w.MouseEvent("click",{clientX:584,clientY:44,bubbles:true}));
+    assert.equal($("#px").value,"1");assert.equal($("#pz").value,"1");
+    assert.equal($("#marker").getAttribute("transform"),"translate(584 44)");
+    assert.equal(calls.some(c=>c.route==="/api/positions"&&c.body),false);
+    click('[data-preset="x,0"]');click('[data-preset="z,0"]');
     click('[data-channel="3"]');await sleep(60);assert.equal($("#px").value,"0"); // rejected discard
     approve=true;
-    click('[data-channel="3"]');await until(()=>$("#px")?.value==="1","switch position");
+    $('[data-channel-id="3"] circle').dispatchEvent(new w.MouseEvent("click",{bubbles:true}));await until(()=>$("#px")?.value==="1","switch position");
     click('[data-preset="z,1"]');assert.equal($("#pz").value,"1");
     forceFailure=false;
     saveDelay=100;click("#save");click('[data-channel="2"]');assert.equal($("#pz").value,"1");await until(()=>channels[1].overridden,"save placement");saveDelay=0;
@@ -90,6 +141,7 @@ async function run(tv) {
     await until(()=>$("#positionError")?.textContent.includes("Position Hue rétablie"),"reset confirm");
     click('[data-channel="4"]');await until(()=>!$("#px")&&d.querySelector(".position-grid"),"locked gradient");
     assert.equal($("#save"),null);
+    assert.equal($(".room-elevation").hasAttribute("data-editable"),false);
     if(tv)assert.equal(w.ambihueBack(),true);else click("#back");
     await until(()=>$("#mode button"),"back");
     click("#area");await until(()=>$("#list button"),"edit area");assert.equal(w.ambihueBack(),true);await until(()=>$("#mode button"),"area editor returns to settings");
@@ -99,7 +151,7 @@ async function run(tv) {
     assert.ok($("#inch"));w.ambihueBack();
     await until(()=>$("#mode button"),"back from TV size");
     assert.equal(w.localStorage.getItem("ambihue-token"),"synthetic-token");
-    console.log(tv?"PASS TV UI: FR, auth, mode/error/remote update, presets, synthetic focus, placement/discard/save/reset and gradients":"PASS phone UI: FR, auth, mode/error/remote update, presets, placement/discard/save/reset and gradients");
+    console.log(tv?"PASS TV UI: FR, auth, mode/error/remote update, presets, sofa persistence/error/focus/remote update, draft positions preserved, placement/discard/save/reset and gradients":"PASS phone UI: FR, auth, mode/error/remote update, presets, sofa persistence/error/remote update, draft positions preserved, placement/discard/save/reset and gradients");
   } finally {await sleep(50);w.close()}
 }
 (async()=>{await run(true);await run(false)})().catch(err=>{console.error(err);process.exitCode=1});

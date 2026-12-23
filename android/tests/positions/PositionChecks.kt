@@ -67,5 +67,18 @@ fun main() {
     }
     prefs.mode="always";prefs.mode="off"
     checkCase(Prefs(ctx).mode=="off" && Prefs(ctx).lastActiveMode=="always", "last active mode retained")
+    checkCase(prefs.sofaType=="straight", "room default for existing installs")
+    val beforePositions=prefs.positionOverrides("area-one").toString()
+    val beforeRoomMapping=Mapper(topo,channels,names,JSONObject(),120,overrides=prefs.positionOverrides("area-one")).map(colors)
+    for (sofa in listOf("left-l","right-l","straight")) {
+        prefs.sofaType=sofa
+        checkCase(Prefs(ctx).sofaType==sofa, "sofa $sofa persists across Prefs instances")
+        checkCase(prefs.positionOverrides("area-one").toString()==beforePositions, "sofa $sofa does not modify lamp coordinates")
+        val afterRoomMapping=Mapper(topo,channels,names,JSONObject(),120,overrides=prefs.positionOverrides("area-one")).map(colors)
+        checkCase(beforeRoomMapping.entries.all { (id,c) -> c.contentEquals(afterRoomMapping.getValue(id)) }, "sofa $sofa does not affect colour mapping")
+    }
+    checkCase(runCatching { prefs.sofaType="invalid" }.isFailure && prefs.sofaType=="straight", "invalid sofa rejected without mutation")
+    ctx.getSharedPreferences("ambihue",0).edit().putString(Prefs.SOFA_PREF_KEY,"invalid-value").apply()
+    checkCase(Prefs(ctx).sofaType=="straight", "corrupt preference safely falls back")
     println("$tests tests PASS")
 }

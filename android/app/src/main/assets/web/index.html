@@ -105,17 +105,36 @@ html.tv { --bg:#131521; --card:#252839; --text:#f4f4fa; --muted:#c0c5d6; --field
 .tv :focus-visible,.tv :focus{outline:3px solid #fff;outline-offset:3px}
 .tv .seg button.on{background:#4658ad;color:#fff}
 .tv .rangehint{font-size:16px;color:var(--muted)}
-.room-map{position:relative;min-height:260px;aspect-ratio:16/9;max-width:620px;margin:12px auto;background:#161929;border:1px solid #596078;border-radius:14px;overflow:hidden}
-.room-map .tv-screen{position:absolute;inset:23% 22%;border:3px solid #aeb8e6;border-radius:9px;display:grid;place-items:center;color:#e3e7fb;font-weight:700}
-.room-map i{position:absolute;border-radius:50%;width:14px;height:14px;background:#a0a9c5;transform:translate(-50%,-50%);border:2px solid #171927}
-.room-map i.selected{width:24px;height:24px;background:#ffd569;border:3px solid #fff;z-index:1}
 .position-grid{display:grid;grid-template-columns:1fr;gap:14px}
 .tv .position-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
 .position-grid .card{margin:0}
 .tv .settings-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.tv .settings-columns h2{margin-top:20px}.tv .inline-actions{display:flex;gap:8px}.tv .inline-actions .btn{flex:1}
 .tv .positions-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tv .positions-list .choice{margin:0}
 .rangehint{font-size:14px;color:var(--muted)}
-@media(max-width:600px){.room-map{min-height:190px}}
+/* Room editor: editable X/Z elevation + orientation-only floor plan. */
+.room-visual{display:grid;gap:14px;min-width:0}
+.room-visual .room-caption{font-weight:600;line-height:1.3;margin:0 0 8px;font-size:16px;color:var(--text)}
+.room-visual .room-caption span{font-size:.77em;font-weight:400;color:var(--muted);margin-left:.5em;white-space:nowrap}
+.room-visual svg{display:block;width:100%;height:auto;overflow:hidden;border-radius:12px;background:#161929;outline:1px solid #596078;max-width:100%}
+.room-visual .room-elevation{aspect-ratio:16/9}
+.room-visual svg text{font-family:inherit;pointer-events:none}
+.room-visual .room-axis{font-size:16px;fill:#9ca8c5;font-weight:500;letter-spacing:.04em}
+.room-visual .room-object-label{font-size:21px;fill:#e3e7fb;font-weight:600;letter-spacing:.08em}
+.room-visual .room-lamp-dot{fill:#abb8d2;stroke:#141928;stroke-width:3}
+.room-visual .room-lamp-label{font-size:21px;fill:#dce4f8;font-weight:600;paint-order:stroke;stroke:#171c2a;stroke-width:6;stroke-linejoin:round}
+.room-visual .room-selected .room-lamp-dot{fill:#ffd569;stroke:#fff;stroke-width:3}
+.room-visual .room-selected .room-lamp-label{fill:#ffd569;font-weight:700}
+.room-visual .room-lamp-halo{fill:none;stroke:#ffd569;stroke-width:2;stroke-dasharray:3 3;opacity:.8}
+.room-visual .room-hint{margin:8px 0 0;font-size:13px;color:var(--muted);line-height:1.35}
+.room-visual .room-orientation{border-top:1px solid var(--line);padding-top:12px;display:grid;grid-template-columns: minmax(0,1.15fr) minmax(0,1fr);align-items:start;gap:12px}
+.room-visual .room-select-label{display:block;margin-bottom:8px;font-weight:600;font-size:15px;color:var(--text)}
+.room-visual .room-plan{aspect-ratio:5/3}
+.room-visual .room-plan-label{font-size:14px;fill:#b8c2db;font-weight:600}
+.room-visual select{width:100%;min-height:44px;font-size:16px}
+.tv .room-visual .room-caption{font-size:21px}.tv .room-visual .room-select-label{font-size:18px}.tv .room-visual .room-hint{font-size:16px}.tv .room-visual .room-orientation{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+@media (max-width:380px){.room-visual .room-orientation{grid-template-columns:minmax(0,1fr);}.room-visual .room-plan{max-width:230px;justify-self:center;}}
+
+.room-visual .room-elevation[data-editable="true"]{cursor:crosshair;touch-action:manipulation}
 </style>
 </head>
 <body>
@@ -250,7 +269,15 @@ const translations = {
   "Fine-tune with the directional controls.": "Ajustez précisément avec les flèches.",
   "Synchronization": "Synchronisation",
   "Colour and motion": "Couleur et mouvement",
-  "Return": "Retour", "Response presets": "Profils de réactivité", "Cinema": "Film", "Game": "Jeu", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.": "Ces profils modifient seulement le lissage. La cadence réelle dépend de la TV et du pont Hue."
+  "Return": "Retour",
+  "Room layout": "Configuration du salon",
+  "Straight sofa": "Canapé droit",
+  "Left corner": "Angle gauche",
+  "Right corner": "Angle droit",
+  "Left and right are viewed while sitting facing the TV.": "Gauche et droite : assis face à la TV.",
+  "Room layout saved": "Configuration du salon enregistrée",
+  "Unable to update room layout": "Impossible d’enregistrer la configuration du salon",
+  "Illustration only; changing the sofa does not change lamp positions or colours.": "Illustration uniquement : le canapé ne modifie ni les positions ni les couleurs des lampes.", "Response presets": "Profils de réactivité", "Cinema": "Film", "Game": "Jeu", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.": "Ces profils modifient seulement le lissage. La cadence réelle dépend de la TV et du pont Hue."
 };
 const T = (d, e) => de ? d : fr ? (translations[e] ?? e) : e;
 const $app = document.getElementById("app");
@@ -741,6 +768,41 @@ async function lightsForm(wizard) {
 }
 
 
+/* Isolated, deterministic room visual. Placement continues to mean only X/Z. */
+const ROOM_SOFA_TYPES = ['straight','left-l','right-l'];
+const roomText=()=>{
+ const lang=(navigator.language||'en').toLowerCase();
+ const fr={wall:'Vue de face',axes:'X / Z',left:'GAUCHE',right:'DROITE',top:'HAUT',bottom:'BAS',mapHint:tvMode?'Choisissez une lampe, ajustez X/Z avec les flèches puis enregistrez.':'Touchez une lampe pour la sélectionner, puis la façade pour la déplacer. Enregistrez pour appliquer.',sofa:'Forme du canapé',straight:'Droit',leftL:'Angle à gauche',rightL:'Angle à droite',orientation:'Vue de dessus',direction:'Gauche/droite vus face à la TV. Le canapé sert uniquement de repère.',view:'REGARD',front:'Carte de la pièce vue face à la TV : position horizontale X et hauteur Z',plan:'Plan indicatif : TV en haut, canapé en bas. La profondeur ne définit pas les couleurs.',unknown:'Lampe'};
+ const de={wall:'Frontalansicht',axes:'X / Z',left:'LINKS',right:'RECHTS',top:'OBEN',bottom:'UNTEN',mapHint:tvMode?'Lampe wählen, X/Z mit den Pfeiltasten ändern und speichern.':'Lampe antippen, dann die Frontansicht zum Verschieben antippen. Speichern zum Übernehmen.',sofa:'Sofaform',straight:'Gerade',leftL:'L-Form links',rightL:'L-Form rechts',orientation:'Draufsicht',direction:'Links/rechts mit Blick zum TV. Das Sofa dient nur zur Orientierung.',view:'BLICK',front:'Raumkarte mit Blick auf den TV: horizontale X-Position und Höhe Z',plan:'Orientierung: TV oben, Sofa unten. Tiefe beeinflusst die Farben nicht.',unknown:'Lampe'};
+ const en={wall:'Front view',axes:'X / Z',left:'LEFT',right:'RIGHT',top:'TOP',bottom:'BOTTOM',mapHint:tvMode?'Select a light, adjust X/Z with the arrow controls, then save.':'Tap a lamp to select it, then tap the front view to move it. Save to apply.',sofa:'Sofa shape',straight:'Straight',leftL:'Left corner',rightL:'Right corner',orientation:'Top view',direction:'Left/right when facing the TV. The sofa is an orientation aid only.',view:'VIEW',front:'Room map facing the TV: horizontal X position and height Z',plan:'Orientation only: TV at the top, sofa at the bottom. Depth does not affect colour.',unknown:'Light'};
+ return lang.startsWith('fr')?fr:lang.startsWith('de')?de:en;
+};
+const roomEscape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function roomSofaKind(v){return ROOM_SOFA_TYPES.includes(v)?v:'straight'}
+function roomPoint(x,z){const bounded=v=>Math.max(-1,Math.min(1,Number.isFinite(Number(v))?Number(v):0));return {x:320+264*bounded(x),y:180-136*bounded(z)}}
+function roomLamp(channel,selected){
+ const p=roomPoint(channel.x,channel.z),id=roomEscape(channel.channelId),name=roomEscape(channel.name||roomText().unknown);
+ const dx=p.x>510?-22:22,anchor=dx<0?'end':'start',dy=p.y<76?26:-18;
+ return `<g class="room-lamp${selected?' room-selected':''}"${selected?' id="marker"':''} data-channel-id="${id}" transform="translate(${p.x} ${p.y})"><title>${name} #${id}</title>${selected?'<circle class="room-lamp-halo" r="23"/>':''}<circle class="room-lamp-dot" r="${selected?14:10}"/><text class="room-lamp-label" x="${dx}" y="${dy}" text-anchor="${anchor}">#${id}</text></g>`;
+}
+function roomPlanMarkup(type){
+ const t=roomText(),v=roomSofaKind(type);
+ // Top-down sofa: the viewer looks up towards TV; chaise extends to TV on the viewer's left or right.
+ const arm='#566c84',seat='#7790a3',shadow='#293547',edge='#a5bcc6';
+ const chaise=v==='left-l'?'<rect x="55" y="78" width="58" height="80" rx="8" fill="'+seat+'" stroke="'+edge+'" stroke-width="2"/><path d="M65 93H102" stroke="'+arm+'" stroke-width="2"/>':v==='right-l'?'<rect x="207" y="78" width="58" height="80" rx="8" fill="'+seat+'" stroke="'+edge+'" stroke-width="2"/><path d="M218 93H255" stroke="'+arm+'" stroke-width="2"/>':'';
+ return `<rect x="10" y="10" width="300" height="172" rx="8" fill="#20293b" stroke="#68738f" stroke-width="2"/><rect x="96" y="18" width="128" height="11" rx="3" fill="#aab8d7"/><rect x="106" y="32" width="108" height="4" rx="2" fill="#667491"/><text x="160" y="53" class="room-plan-label" text-anchor="middle">TV</text><path d="M160 112V69m-8 9 8-9 8 9" fill="none" stroke="#ffd569" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="174" y="84" class="room-plan-label" fill="#e3e7fb">${roomEscape(t.view)}</text><rect x="43" y="110" width="234" height="59" rx="10" fill="${shadow}"/><rect x="52" y="111" width="216" height="47" rx="9" fill="${seat}" stroke="${edge}" stroke-width="2"/>${chaise}<rect x="48" y="154" width="224" height="17" rx="6" fill="${arm}"/><rect x="42" y="111" width="16" height="43" rx="5" fill="${arm}"/><rect x="262" y="111" width="16" height="43" rx="5" fill="${arm}"/><path d="M124 113v39m72-39v39" stroke="${arm}" stroke-width="2"/><text x="25" y="69" class="room-plan-label">${roomEscape(t.left)}</text><text x="295" y="69" text-anchor="end" class="room-plan-label">${roomEscape(t.right)}</text>`;
+}
+function roomVisual(sofaType,channels,selectedId,config={}){
+ const t=roomText(),v=roomSofaKind(sofaType),list=Array.isArray(channels)?channels:[],selected=list.find(c=>c.channelId===selectedId);
+ const lamps=list.filter(c=>c!==selected).map(c=>roomLamp(c,false)).join('')+(selected?roomLamp(selected,true):'');
+ const options=[['straight',t.straight],['left-l',t.leftL],['right-l',t.rightL]].map(([key,label])=>`<option value="${key}"${v===key?' selected':''}>${roomEscape(label)}</option>`).join('');
+ return `<section class="room-visual"><div class="room-front"><p class="room-caption">${roomEscape(t.wall)}<span>${t.axes}</span></p><svg class="room-elevation" viewBox="0 0 640 360" role="img" aria-label="${roomEscape(t.front)}"><rect x="24" y="24" width="592" height="312" rx="8" fill="#232c40" stroke="#65708b" stroke-width="2"/><rect x="24" y="304" width="592" height="32" fill="#303b4e"/><path d="M24 304H616" stroke="#64718a" stroke-width="2"/><path d="M320 34V326M34 180H606" stroke="#475671" stroke-width="1.5" stroke-dasharray="5 7"/><text class="room-axis" x="320" y="18" text-anchor="middle">${roomEscape(t.top)}</text><text class="room-axis" x="320" y="354" text-anchor="middle">${roomEscape(t.bottom)}</text><text class="room-axis" x="32" y="354">${roomEscape(t.left)}</text><text class="room-axis" x="608" y="354" text-anchor="end">${roomEscape(t.right)}</text><rect x="182" y="83" width="276" height="157" rx="9" fill="#131a2c" stroke="#a9b5d7" stroke-width="3"/><rect x="191" y="91" width="258" height="140" rx="5" fill="#1a2539"/><text x="320" y="172" text-anchor="middle" class="room-object-label">TV</text><path d="M320 240v14m-44 0h88" stroke="#9ca8c5" stroke-width="3" stroke-linecap="round"/><rect x="170" y="259" width="300" height="35" rx="3" fill="#53617a" stroke="#7c8aa9" stroke-width="2"/><path d="M270 259v35m100-35v35M185 294v10m270-10v10" stroke="#3b485f" stroke-width="3"/><path d="M205 275h29m72 0h29m72 0h29" stroke="#8795b1" stroke-width="2" stroke-linecap="round"/>${lamps}</svg><p class="room-hint">${roomEscape(t.mapHint)}</p></div><div class="room-orientation"><svg class="room-plan" viewBox="0 0 320 192" role="img" data-room-plan aria-label="${roomEscape(t.plan)}">${roomPlanMarkup(v)}</svg><div>${config.controls===false?`<strong class="room-select-label">${roomEscape(t.orientation)}</strong>`:`<label class="room-select-label" for="sofaType">${roomEscape(t.sofa)}</label><select id="sofaType">${options}</select>`}<p class="room-hint">${roomEscape(t.direction)}</p><p class="room-hint" id="sofaFeedback" role="status" aria-live="polite"></p></div></div></section>`;
+}
+function roomPreviewPosition(root,x,z){
+ const g=root?.querySelector('#marker');if(!g)return;const p=roomPoint(x,z);g.setAttribute('transform',`translate(${p.x} ${p.y})`);const label=g.querySelector('text');if(label){const dx=p.x>510?-22:22;label.setAttribute('x',String(dx));label.setAttribute('y',String(p.y<76?26:-18));label.setAttribute('text-anchor',dx<0?'end':'start')}
+}
+function roomUpdateSofa(root,type){const v=roomSofaKind(type),plan=root?.querySelector('[data-room-plan]');if(plan)plan.innerHTML=roomPlanMarkup(v);const input=root?.querySelector('#sofaType');if(input)input.value=v;return v;}
+
 async function positionsForm(selectedId, focusId, savedMessage) {
   step="positions"; positionDirty=false;
   render(`<h1>${T("Lampenpositionen", "Light positions")}</h1><p><span class="spinner"></span></p>`);
@@ -754,16 +816,25 @@ async function positionsForm(selectedId, focusId, savedMessage) {
     on("again","click",()=>positionsForm(selectedId)); on("back","click",()=>go("settings")); return;
   }
   const channels = r.channels || [];
+  const types = ["straight","left-l","right-l"];
+  let sofaType = types.includes(r.sofaType) ? r.sofaType : "straight";
+  let sofaSaving = false, sofaRevision = 0;
   const c = channels.find(x=>x.channelId===selectedId) || channels.find(x=>x.editable) || channels[0];
   const format=(n)=>Number(n).toFixed(2);
-  const marker=(x,z)=>`left:${50+Math.max(-1,Math.min(1,Number(x)||0))*44}%;top:${50-Math.max(-1,Math.min(1,Number(z)||0))*44}%`;
+  const sofaOptions = [
+    ["straight", T("Gerades Sofa", "Straight sofa")],
+    ["left-l", T("Ecksofa links", "Left corner")],
+    ["right-l", T("Ecksofa rechts", "Right corner")]
+  ];
   render(`<div class="eyebrow">AmbiHue Sync</div><h1>${T("Lampenpositionen","Light positions")}</h1>
     <p>${T("Verändere die Zuordnung in dieser App. Der Hue Entertainment-Bereich bleibt unverändert.", "Adjust the mapping in this app. Your Hue entertainment area is unchanged.")}</p>
     <div class="card positions-list">${channels.length?channels.map(x=>`<button class="choice ${x===c?"on":""}" data-channel="${x.channelId}"><span class="dot"></span><span>${esc(x.name)} <small> · #${x.channelId} ${x.overridden?" · ✓":""} ${x.editable?"":" · 🔒"}</small></span></button>`).join(""):`<p>${T("Keine Lampen", "No lights")}</p>`}</div>
-    ${c?`<div class="position-grid"><div class="card"><div class="room-map" aria-label="${T("Lampenplan","Light map")}"><div class="tv-screen">TV</div>
-      ${channels.filter(x=>x!==c).map(x=>`<i style="${marker(x.x,x.z)}"></i>`).join("")}
-      <i class="selected" id="marker" style="${marker(c.x,c.z)}"></i></div>
-      <p class="rangehint">${T("Links / rechts · unten / oben", "Left / right · bottom / top")}</p></div>
+    ${c?`<div class="position-grid"><div class="card">
+      <h2 style="margin-top:0">${T("Raumaufteilung","Room layout")}</h2>
+      <div class="seg sofa-choices" role="group" aria-label="${T("Raumaufteilung","Room layout")}">${sofaOptions.map(([id,label])=>`<button data-sofa="${id}" class="${id===sofaType?"on":""}" aria-pressed="${id===sofaType}">${label}</button>`).join("")}</div>
+      <p class="rangehint">${T("Links und rechts gelten vom Sofa aus mit Blick auf den TV.","Left and right are viewed while sitting facing the TV.")}</p>
+      <div id="roomHost">${roomVisual(sofaType,channels,c.channelId,{controls:false})}</div>
+      <p class="rangehint">${T("Nur Illustration; das Sofa verändert weder Lampenpositionen noch Farben.","Illustration only; changing the sofa does not change lamp positions or colours.")}</p></div>
       <div class="card"><h2 style="margin-top:0">${esc(c.name)}</h2>
       <p>${T("Hue-Position", "Hue position")}: X ${format(c.hueX)}, Z ${format(c.hueZ)}</p>
       ${c.editable?`<label class="row" for="px"><span class="grow">${T("Links / rechts","Left / right")}</span><b id="vx">${format(c.x)}</b></label><input id="px" type="range" min="-1" max="1" step="0.05" value="${c.x}" aria-label="X">
@@ -781,22 +852,89 @@ async function positionsForm(selectedId, focusId, savedMessage) {
     const target=focusId==="selected"?document.querySelector('[data-channel="'+c?.channelId+'"]'):document.getElementById(focusId);
     if(target&&!target.disabled){target.focus({preventScroll:true});target.scrollIntoView({block:"nearest"})}
   });
+  // Layout lives in a separate, authenticated endpoint. Keep a draft lamp
+  // position and focus intact when selecting furniture or observing another client.
+  const roomEpoch = renderId;
+  const roomHost = document.getElementById("roomHost");
+  function paintSofa(next) {
+    if(roomEpoch!==renderId || !roomHost || !types.includes(next))return;
+    sofaType=next;
+    document.querySelectorAll("[data-sofa]").forEach(b=>{
+      const selected=b.dataset.sofa===sofaType;
+      b.classList.toggle("on",selected);
+      b.setAttribute("aria-pressed",String(selected));
+    });
+    roomUpdateSofa(roomHost,next);
+    roomHost.querySelector("[data-room-plan]")?.setAttribute("data-sofa-shape",next);
+  }
+  if(roomHost) {
+    paintSofa(sofaType);
+    document.querySelectorAll("[data-sofa]").forEach(b=>b.onclick=async()=>{
+      if(sofaSaving || sofaType===b.dataset.sofa)return;
+      sofaSaving=true;sofaRevision++;
+      const feedback=document.getElementById("sofaFeedback");
+      try {
+        const res=await api("room",{sofaType:b.dataset.sofa});
+        if(!res.ok || !types.includes(res.sofaType))throw Error(res.error || "");
+        if(roomEpoch!==renderId)return;
+        paintSofa(res.sofaType);
+        feedback.textContent=T("Raumaufteilung gespeichert","Room layout saved");
+      } catch(e) {
+        if(roomEpoch===renderId)feedback.textContent=T("Raumaufteilung konnte nicht gespeichert werden","Unable to update room layout")+(e.message?": "+e.message:"");
+      } finally {sofaSaving=false;}
+    });
+    let polling=false;
+    const pollSofa=async()=>{
+      if(sofaSaving || polling || roomEpoch!==renderId)return;
+      polling=true;const revision=sofaRevision;
+      try {
+        const res=await api("room");
+        if(res.ok&&!sofaSaving&&revision===sofaRevision&&roomEpoch===renderId&&res.sofaType!==sofaType)paintSofa(res.sofaType);
+      } catch {} finally {polling=false;}
+    };
+    timers.push(setInterval(pollSofa,2500));
+  }
+  roomHost?.addEventListener("click",event=>{
+    const marker=event.target.closest?.("[data-channel-id]");
+    if(!marker || positionSaving)return;
+    const id=Number(marker.getAttribute("data-channel-id"));
+    if(id!==c?.channelId && channels.some(x=>x.channelId===id) && confirmDiscard()) positionsForm(id,"selected");
+  });
   if(!c?.editable)return;
   const px=document.getElementById("px"), pz=document.getElementById("pz");
-  const preview=()=>{positionDirty=Number(px.value)!==Number(c.x)||Number(pz.value)!==Number(c.z);document.getElementById("vx").textContent=format(px.value);document.getElementById("vz").textContent=format(pz.value);document.getElementById("marker").style.cssText=marker(px.value,pz.value)};
+  const preview=()=>{positionDirty=Number(px.value)!==Number(c.x)||Number(pz.value)!==Number(c.z);document.getElementById("vx").textContent=format(px.value);document.getElementById("vz").textContent=format(pz.value);roomPreviewPosition(roomHost,px.value,pz.value)};
   px.oninput=preview;pz.oninput=preview;
+  // Touch/click moves only the highlighted draft in the elevation. The top
+  // view has no coordinates; actual saving still requires the Save button.
+  const elevation=roomHost.querySelector(".room-elevation");
+  if(elevation){
+    elevation.setAttribute("data-editable","true");
+    elevation.addEventListener("click",event=>{
+      if(positionSaving || event.target.closest?.("[data-channel-id]") || typeof elevation.createSVGPoint!=="function")return;
+      try{
+        const matrix=elevation.getScreenCTM();if(!matrix)return;
+        const p=elevation.createSVGPoint();p.x=event.clientX;p.y=event.clientY;
+        const local=p.matrixTransform(matrix.inverse());
+        if(!Number.isFinite(local.x)||!Number.isFinite(local.y))return;
+        const step=v=>Math.round(Math.max(-1,Math.min(1,v))*20)/20;
+        px.value=step((local.x-320)/264);pz.value=step((180-local.y)/136);
+        preview();
+      }catch{}
+    });
+  }
   document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const [key,value]=b.dataset.preset.split(",");(key==="x"?px:pz).value=value;preview()});
   const commit=async(reset)=>{
     if(positionSaving)return;positionSaving=true;
     const epoch=renderId;
     const buttons=["save","resetPosition"].map(id=>document.getElementById(id));
-    buttons.forEach(b=>b.disabled=true);
+    const controls=[px,pz,...document.querySelectorAll("[data-preset]")];
+    buttons.forEach(b=>b.disabled=true);controls.forEach(b=>b.disabled=true);
     try {
       const result=await api(reset?"positions/reset":"positions", {areaId:r.areaId,channelId:c.channelId,...(reset?{}:{x:Number(px.value),z:Number(pz.value)})});
       if(!result.ok)throw Error(result.error||"Unable to save");
       positionDirty=false;
       if(step==="positions"&&epoch===renderId)positionsForm(c.channelId,"save",reset?T("Hue-Position wiederhergestellt","Hue position restored"):T("Position gespeichert","Position saved"));
-    } catch(e) {if(epoch===renderId){document.getElementById("positionError").textContent=e.message;buttons[0].disabled=false;buttons[1].disabled=!c.overridden;}} finally {positionSaving=false;}
+    } catch(e) {if(epoch===renderId){document.getElementById("positionError").textContent=e.message;buttons[0].disabled=false;buttons[1].disabled=!c.overridden;controls.forEach(b=>b.disabled=false);}} finally {positionSaving=false;}
   };
   on("save","click",()=>commit(false)); on("resetPosition","click",()=>commit(true));
 }

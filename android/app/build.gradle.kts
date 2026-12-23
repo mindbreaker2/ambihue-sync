@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.doc_clemens.ambihue.tristan"
         minSdk = 26
         targetSdk = 34
-        versionCode = (System.getenv("VERSION_CODE") ?: "10003").toInt()
-        versionName = System.getenv("VERSION_NAME") ?: "0.9.0-tv-alpha.1"
+        versionCode = (System.getenv("VERSION_CODE") ?: "10004").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.9.0-tv-alpha.2"
     }
 
     signingConfigs {

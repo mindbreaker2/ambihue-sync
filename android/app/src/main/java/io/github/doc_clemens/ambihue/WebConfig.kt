@@ -122,11 +122,28 @@ class WebConfig(private val ctx: Context, private val prefs: Prefs) {
             JSONObject().put("ok", true).put("areas", arr)
         }
 
+        "/api/room" -> {
+            // The sofa describes only the on-screen room illustration. No bridge
+            // access, pairing credentials or lamp position are changed here.
+            when (r.method) {
+                "GET" -> JSONObject().put("ok", true).put("sofaType", prefs.sofaType)
+                "POST" -> {
+                    require(r.raw.size in 1..512) { "invalid room request" }
+                    val j = JSONObject(r.body)
+                    require(j.keys().asSequence().toSet() == setOf("sofaType") &&
+                        j.opt("sofaType") is String) { "invalid room setting" }
+                    prefs.sofaType = j.getString("sofaType")
+                    JSONObject().put("ok", true).put("sofaType", prefs.sofaType)
+                }
+                else -> throw IllegalArgumentException("method not allowed")
+            }
+        }
+
         "/api/positions" -> {
             val hue = hue()
             val a = hue.areas().firstOrNull { it.id == prefs.areaId } ?: throw IllegalStateException("no area")
             when (r.method) {
-                "GET" -> JSONObject().put("ok", true).put("areaId", a.id)
+                "GET" -> JSONObject().put("ok", true).put("areaId", a.id).put("sofaType", prefs.sofaType)
                     .put("channels", JSONArray().apply { PositionOverrides.list(hue, a, prefs).forEach { put(it.toJson()) } })
                 "POST" -> {
                     require(r.raw.size in 1..4096) { "invalid position request" }
@@ -231,6 +248,7 @@ class WebConfig(private val ctx: Context, private val prefs: Prefs) {
             .put("tvPaired", prefs.tvPaired)
             .put("areaId", prefs.areaId)
             .put("areaName", prefs.areaName)
+            .put("sofaType", prefs.sofaType)
             .put("mode", prefs.mode)
             .put("smoothingMs", prefs.smoothingMs)
             .put("brightness", prefs.brightness.toDouble())

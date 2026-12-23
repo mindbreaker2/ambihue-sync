@@ -45,6 +45,14 @@ class Prefs(ctx: Context) {
         get() = runCatching { JSONObject(p.getString("lights", "{}")!!) }.getOrDefault(JSONObject())
         set(v) = p.edit().putString("lights", v.toString()).apply()
 
+    /** Decorative room layout only; never used by the colour mapper. */
+    var sofaType: String
+        get() = p.getString(SOFA_PREF_KEY, "straight")?.takeIf { it in SOFA_TYPES } ?: "straight"
+        set(v) {
+            require(v in SOFA_TYPES) { "invalid sofa type" }
+            p.edit().putString(SOFA_PREF_KEY, v).apply()
+        }
+
     /** Local positions only. Area/channel IDs plus member binding prevent stale reassignment. */
     fun positionOverrides(areaId: String): JSONObject = synchronized(positionLock) {
         positionStore().optJSONObject(areaId) ?: JSONObject()
@@ -79,8 +87,10 @@ class Prefs(ctx: Context) {
         }
     }
 
-    private companion object {
-        val positionLock = Any()
+    companion object {
+        const val SOFA_PREF_KEY = "room_sofa_type"
+        private val SOFA_TYPES = setOf("straight", "left-l", "right-l")
+        private val positionLock = Any()
     }
 
     /** Secret in the QR code; the phone page needs it for every API call. */

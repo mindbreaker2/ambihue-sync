@@ -68,6 +68,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     }
 
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
+        // Changing the room illustration must not interrupt playback or rebuild the mapper.
+        if (key == Prefs.SOFA_PREF_KEY) return
         configChanged = true
         worker?.interrupt()
     }
