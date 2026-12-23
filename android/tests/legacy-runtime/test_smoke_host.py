@@ -48,6 +48,27 @@ class Tests(unittest.TestCase):
         self.assertIn("BASELINE PASSED",out);self.assertIn("KNOWN SECURITY DEFECT",out);self.assertNotIn("012-34-567",out)
         self.assertTrue(all(u in ("http://127.0.0.1:45678/","http://127.0.0.1:45678/api/state") for u in f.http))
         self.assertFalse(any("run-as" in c for c in f.calls))
+    def test_screen_flags(self):
+        self.assertEqual(smoke.screen_flags("Welcome\nHomeKit · Code 012-34-567"),(True,True,True))
+        self.assertEqual(smoke.screen_flags("Bienvenue\nMaison . Code 012–34–567 en attente"),(True,True,False))
+        self.assertEqual(smoke.screen_flags("No network\n012-34-567"),(False,False,False))
+        self.assertEqual(smoke.screen_flags("Welcome\nHomeKit · Code —"),(True,False,False))
+    def test_private_ocr_fallback(self):
+        f=Fake()
+        original=f.adb
+        def dispatch(cmd,**kwargs):
+            if cmd[0]=="tesseract":
+                self.assertTrue(kwargs["input"].startswith(b"\x89PNG"))
+                return subprocess.CompletedProcess(cmd,0,b"Welcome\nHomeKit . Code 012-34-567",b"")
+            if cmd[3:]==["exec-out","screencap","-p"]:
+                return subprocess.CompletedProcess(cmd,0,b"\x89PNG\r\n\x1a\nsynthetic",b"")
+            if cmd[3:5]==["shell","cat"]:
+                return subprocess.CompletedProcess(cmd,0,b'<hierarchy><node class="android.widget.ImageView"/></hierarchy>',b"")
+            return original(cmd,**kwargs)
+        f.adb=dispatch
+        out=self.go(f)
+        self.assertIn("BASELINE PASSED",out)
+        self.assertNotIn("012-34-567",out)
     def test_checksum(self):
         f=Fake()
         with self.assertRaises(AssertionError):self.go(f,digest="0"*64)

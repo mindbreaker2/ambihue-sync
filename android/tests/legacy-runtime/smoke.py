@@ -25,6 +25,16 @@ def digest(path):
     with path.open("rb") as f:
         for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
     return h.hexdigest()
+def screen_flags(text):
+    # Match the historical title and labelled eight-digit code, not any digits.
+    # OCR may spell the middle dot as a period or substitute different dashes.
+    lines=[" ".join(x.split()) for x in text.splitlines()]
+    title=any(x in ("Welcome","Willkommen","Bienvenue") for x in lines)
+    pattern=r"(?:HomeKit|Maison)\s*[·.:'’•]?\s*Code\s*[:.]?\s*[0-9]{3}[-–—][0-9]{2}[-–—][0-9]{3}"
+    pin=any(re.search(pattern,x,re.I) for x in lines)
+    started=any(re.fullmatch(pattern,x,re.I) for x in lines)
+    return title,pin,started
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--serial",required=True)
@@ -84,16 +94,29 @@ def main():
         nodes=list(root.iter("node"))
         labels=[n.attrib.get(k,"") for n in nodes for k in ("text","content-desc")]
         # PIN is private emulator data and never printed or retained as an artifact.
-        setup=any(s in ("Welcome","Willkommen","Bienvenue") for s in labels)
-        pin=any(re.search(r"(?:HomeKit|Maison) · Code [0-9]{3}-[0-9]{2}-[0-9]{3}",s) for s in labels)
-        started=any(re.fullmatch(r"(?:HomeKit|Maison) · Code [0-9]{3}-[0-9]{2}-[0-9]{3}",s) for s in labels)
+        setup,pin,started=screen_flags("\n".join(labels))
         qr=any(n.attrib.get("class")=="android.widget.ImageView" for n in nodes) or any("QR" in s for s in labels)
+        # Some television images expose view geometry but omit visible text from
+        # accessibility. Fall back to OCR of an actual emulator screenshot;
+        # screenshot/PIN/URL are kept solely in RAM and never printed/uploaded.
+        ocr_ok=False
+        if not (setup and pin and started):
+            try:
+                capture=subprocess.run(["adb","-s",args.serial,"exec-out","screencap","-p"],capture_output=True,timeout=10)
+                if capture.returncode==0 and capture.stdout.startswith(b"\x89PNG\r\n\x1a\n") and len(capture.stdout)<16*1024*1024:
+                    ocr=subprocess.run(["tesseract","stdin","stdout","--psm","11"],input=capture.stdout,capture_output=True,timeout=15)
+                    if ocr.returncode==0:
+                        t,p,st=screen_flags(ocr.stdout.decode(errors="replace"));ocr_ok=True
+                        # Require one source to show both title and PIN. Never
+                        # manufacture success by combining unrelated screens.
+                        if t and p:setup,pin,started=t,p,st
+            except (OSError,subprocess.TimeoutExpired):pass
         dashboard_observation.update(
             nodes=len(nodes), own_nodes=sum(n.attrib.get("package")==PACKAGE for n in nodes),
             setup_title=setup, no_network=any(s in ("No network","Kein Netzwerk") for s in labels),
             pin_present=pin, pin_label_waiting=pin and not started,
             qr_image_nodes=sum(n.attrib.get("class")=="android.widget.ImageView" for n in nodes),
-            qr_description=any("QR" in s for s in labels),
+            qr_description=any("QR" in s for s in labels),ocr_observed=ocr_ok,
         )
         return setup,pin,started,qr
     def listener():
