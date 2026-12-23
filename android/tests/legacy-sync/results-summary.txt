@@ -1,0 +1,17 @@
+Legacy baseline SHA: 15c60472984a7bffeaf8a1b6d835804c12e3b205
+Test exit code: 0
+All HTTPS intercepted; real BouncyCastle client/server DTLS loopback only. No devices.
+
+METRIC unknown-activation packets=107 nonblack=106 black=1 sampledRgb16=[32895, 0, 0] receiveHz=21.2 appReportedSendHz=21.4
+PASS historical pairing, unknown activation, CLIP claim, real DTLS PSK and nonblack processed HueStream RGB
+OBSERVED historical weakness: both layers black + unknown activation stops stream
+METRIC processed-zero-measured packets=2 nonblack=1 black=1 sampledRgb16=[42403, 0, 0] receiveHz=21.5 appReportedSendHz=21.4
+PASS historical all-zero processed fallback gives actual nonblack measured HueStream packet
+PASS explicit ON keeps black output streaming; explicit OFF stops and restores
+PASS explicit OFF in With Ambilight mode never claims bridge
+OBSERVED toggle restore=true
+PASS historical Always and mode toggle; saved active mode survives preference instance change
+OBSERVED historical weakness: source HTTP failure can send black and keep stale session active, no freshness watchdog
+OBSERVED historical weakness: blank styleName interpreted as ON (not unknown)
+PASS unpaired install does not claim bridge
+LEGACY GOLDEN SYNC PASS (actual 0.8.3 production worker and HTTP clients, real loopback DTLS; Android/HomeKit/WebConfig stubbed)

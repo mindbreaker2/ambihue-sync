@@ -6,6 +6,24 @@ on:
 permissions:
   contents: read
 jobs:
+  golden-sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch and verify pinned fixture dependencies
+        run: |
+          cache="$RUNNER_TEMP/ambihue-fixture-deps"
+          python3 android/tests/bootstrap/prepare.py --cache "$cache"
+          printf 'KOTLIN_TEST_CACHE=%s\nBC_TEST_CACHE=%s\n' "$cache" "$cache" >> "$GITHUB_ENV"
+      - name: Exercise actual historical sync worker and encrypted DTLS mock bridge
+        run: android/tests/legacy-sync/run-local.sh android/app/src/main/java/io/github/doc_clemens/ambihue
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 30
