@@ -19,7 +19,8 @@ This fork focuses on **remote-control navigation, local lamp placement and easil
 |---|---|---|
 | Setup and settings | Phone via QR code | Settings directly on the TV with the remote; phone QR remains optional |
 | Enable / disable synchronisation | Sync mode in phone settings | Dedicated on/off control on TV home screen; restores previous active mode |
-| Lamp positions | Positions from the Hue Entertainment area | Local X/Z adjustment, room diagram, quick position presets, save and reset per supported lamp |
+| Lamp positions | Positions from the Hue Entertainment area | Local X/Z adjustment in a front-view TV wall with named lamps, quick position presets, save and reset per supported lamp |
+| Room orientation | Defined in the Hue app | Illustrative room plan with straight, left-corner or right-corner sofa; local preference only |
 | Hue Entertainment configuration | Defined in Hue | Still defined in Hue; local position overrides leave the bridge configuration unchanged |
 | Colour and movement | Brightness and existing smoothing engine | Exposed brightness, saturation and smoothing controls; Cinema (150 ms) and Game (60 ms) presets |
 | Language | English and German | English, German and French |
@@ -28,10 +29,15 @@ This fork focuses on **remote-control navigation, local lamp placement and easil
 
 ### Place your lights without changing Hue
 
-<p align="center"><img src="docs/screenshots/fork-tv-positions.png" width="900" alt="TV-mode lamp position editor showing editable example Play lights, protected gradient strip, room map, sliders, save and restore"></p>
-<p align="center"><sub>Actual fork HTML/CSS and JavaScript rendered with synthetic example lamps. No real Hue bridge or private network details are used.</sub></p>
+<p align="center"><img src="docs/screenshots/fork-tv-room.png" width="900" alt="TV-mode room editor with front-view TV wall and numbered lights, left-corner sofa plan, sliders, save and restore controls"></p>
+<p align="center"><sub>Current alpha.2 TV-mode UI rendered with synthetic example lamps (1920 × 1080 viewport, reduced to 1280 × 720). No physical TV, Hue bridge or private network details are used.</sub></p>
 
-Choose a lamp and fine-tune its horizontal (**X**, left −1 to right +1) and vertical (**Z**, bottom −1 to top +1) position. Save the mapping in AmbiHue Sync, or restore its original Hue position. Depth is not used by the colour mapper. Multi-channel devices and gradient strips retain their existing geometry. The Hue Entertainment area defines membership and remains unchanged.
+Choose a lamp and fine-tune its horizontal (**X**, left −1 to right +1) and vertical (**Z**, bottom −1 to top +1) position. On a touch/mouse screen, select a numbered marker or tap the editable front-view map to preview a new position, then explicitly save it. On TV, use the remote with the sliders and position buttons. Save the mapping in AmbiHue Sync, or restore its original Hue position. Depth is not used by the colour mapper. Multi-channel devices and gradient strips retain their existing geometry. The Hue Entertainment area defines membership and remains unchanged.
+
+The optional top-view room diagram helps you orient the TV and sofa. Choose **straight**, **left corner** or **right corner** (left/right as you sit facing the TV). The sofa shape is an illustrative, local preference only: it does not change any lamp coordinates, colours, Hue settings or the synchronisation engine. No room photo is imported and no depth is inferred.
+
+<p align="center"><img src="docs/screenshots/fork-phone-room.png" width="300" alt="Scrollable mobile room editor showing a right-corner sofa and numbered front-view light markers"></p>
+<p align="center"><sub>Alpha.2 phone-mode room editor rendered in a WebKit viewport scrolled to the map; simulated room data, not a physical phone screenshot.</sub></p>
 
 **Cinema · 150 ms / Game · 60 ms** adjust the smoothing setting only. They are not timing measurements and do not guarantee 60 Hz, 120 Hz or 144 Hz synchronisation; actual update cadence and latency depend on the TV, Ambilight API, Hue Bridge, network and light strip mode. The upstream engine targets about 25 updates/s in the normal Entertainment path. Gradient strip *Fast* uses fewer colour segments; *Precise* uses five colour points and may be slower.
 
@@ -52,12 +58,12 @@ Choose a lamp and fine-tune its horizontal (**X**, left −1 to right +1) and ve
 
 ### Install
 
-1. Download `AmbiHueSyncTV-0.9.0-tv-alpha.1.apk` from the fork's [alpha release](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-alpha-0.9.0.1).
+1. Download `AmbiHueSyncTV-0.9.0-tv-alpha.2.apk` from the fork's [alpha.2 release](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-alpha-0.9.0.2).
 2. On the TV, enable developer options (usually *Settings → System → About → Build*, press seven times), then enable USB/Network debugging. The exact menus vary by TV.
 3. Install ADB on your computer. Replace `TV_IP` in the commands with the TV’s actual local address, approve the connection prompt on your TV, then install:
    ```bash
    adb connect TV_IP:5555
-   adb install -r AmbiHueSyncTV-0.9.0-tv-alpha.1.apk
+   adb install -r AmbiHueSyncTV-0.9.0-tv-alpha.2.apk
    ```
 4. Open **AmbiHue Sync TV**, then choose *Settings on TV*. Pair the Hue Bridge (physical button), choose the existing Entertainment area, pair the TV with its displayed code, set screen size and test with Ambilight on. Or scan the optional QR code on a phone.
 
@@ -81,18 +87,21 @@ Ce fork expérimental d’[AmbiHue Sync par doc-clemens](https://github.com/doc-
 |---|---|
 | Assistant de configuration sur téléphone | Accès aux réglages directement sur la TV : navigation à la télécommande, QR facultatif |
 | Modes dans les réglages | Bouton activer/désactiver sur l’écran principal de la TV, avec restauration du mode actif précédent |
-| Positions de la zone Hue | Carte des lampes, réglage X/Z local, raccourcis de position, enregistrement et restauration de la position Hue |
+| Positions de la zone Hue | Vue de face TV et meuble, identifiants des lampes, réglage X/Z local, raccourcis, enregistrement et restauration de la position Hue |
+| Orientation du salon | Petit plan de dessus avec canapé droit, angle gauche ou angle droit ; préférence locale et illustrative |
 | Luminosité et moteur de lissage | Luminosité, saturation, lissage réglable et profils **Film 150 ms / Jeu 60 ms** |
 | Anglais / allemand | Français, anglais, allemand |
 | Gestion du flux d’origine | Images noires valides préservées, détection de données périmées, vérification de propriété du flux et restauration limitée à la zone |
 
-Le pont Hue et une zone de divertissement déjà créée dans Hue restent nécessaires. Seules les lampes à canal unique compatibles disposent de positions locales modifiables ; les rubans gradient et autres géométries multicanal gardent leur placement d’origine. X représente gauche/droite, Z bas/haut, sans modification de la zone Hue physique.
+Le pont Hue et une zone de divertissement déjà créée dans Hue restent nécessaires. Seules les lampes à canal unique compatibles disposent de positions locales modifiables ; les rubans gradient et autres géométries multicanal gardent leur placement d’origine. X représente gauche/droite, Z bas/haut, sans modification de la zone Hue physique. Sur écran tactile ou à la souris, toucher un repère numéroté sélectionne la lampe ; toucher une zone libre de la carte prépare une position sans l’enregistrer. Les flèches et curseurs restent disponibles sur TV.
 
-Les profils Film/Jeu définissent **uniquement la durée du lissage**, pas la latence mesurée ni un rafraîchissement à 144 Hz. Les performances réelles dépendent du téléviseur, du pont Hue et du mode de ruban. Le premier build alpha a passé les tests automatisés, la compilation, le lint et la vérification de signature d'APK, mais n'a pas encore été testé sur une TV Philips physique avec des lampes Hue.
+Le plan vu de dessus permet de choisir un canapé **droit, d’angle à gauche ou à droite** (assis face à la TV). Ce choix est mémorisé par le fork mais purement illustratif : il ne déplace aucune lampe, ne modifie pas ses couleurs et ne change pas la synchronisation. Pas d’import photo ni de calcul de profondeur.
+
+Les profils Film/Jeu définissent **uniquement la durée du lissage**, pas la latence mesurée ni un rafraîchissement à 144 Hz. Les performances réelles dépendent du téléviseur, du pont Hue et du mode de ruban. Le fork alpha a passé les tests automatisés, la compilation, le lint et la vérification de signature d'APK, mais n'a pas encore été testé sur une TV Philips physique avec des lampes Hue.
 
 ### Installation de l’alpha
 
-- Télécharger [`AmbiHueSyncTV-0.9.0-tv-alpha.1.apk`](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-alpha-0.9.0.1), puis l’installer par ADB (commandes ci-dessus) sur une Philips Android/Google TV compatible, Android 8 ou plus récent.
+- Télécharger [`AmbiHueSyncTV-0.9.0-tv-alpha.2.apk`](https://github.com/mindbreaker2/ambihue-sync/releases/tag/tv-alpha-0.9.0.2), puis l’installer par ADB (commandes ci-dessus) sur une Philips Android/Google TV compatible, Android 8 ou plus récent.
 - **Arrêter ou désactiver l’app originale avant de lancer et configurer le fork.** Une seule app doit piloter une même zone Hue à la fois. Le fork utilise un package séparé et ses propres associations ; il ne remplace pas l'app originale. Pour revenir à l'original, arrêter le fork d'abord.
 - Depuis **AmbiHue Sync TV**, ouvrir les réglages TV, associer le pont Hue et choisir la zone de divertissement, associer le téléviseur, vérifier la diagonale et lancer le test Ambilight. Le QR reste disponible pour la configuration mobile.
 - Maintenir le port local 8100 et le jeton du QR sur le réseau privé. Une mise à jour Android doit être signée avec le même certificat ; une version CI/debug signée différemment n'est pas interchangeable.
