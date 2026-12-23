@@ -1,0 +1,60 @@
+name: Android TV runtime gate
+on:
+  push:
+    branches: ['qa/ambihue-runtime-regression']
+  pull_request:
+    paths: ['android/**', '.github/workflows/runtime-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate host smoke harness (no emulator)
+        working-directory: android/tests/runtime
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_smoke_host.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Require Linux KVM
+        run: |
+          test -c /dev/kvm || { echo "No KVM; runtime tests not executed"; exit 1; }
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Build debug and release APK with disposable debug signature
+        working-directory: android
+        run: |
+          unset SIGNING_KEYSTORE SIGNING_STORE_PASSWORD SIGNING_KEY_PASSWORD SIGNING_KEY_ALIAS
+          gradle --no-daemon assembleDebug assembleRelease
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          test -s app/build/outputs/apk/release/app-release.apk
+      - name: Provision dedicated API 34 Android TV emulator
+        run: |
+          set -euo pipefail
+          IMAGE='system-images;android-34;android-tv;x86_64'
+          sdkmanager --install 'emulator' "$IMAGE"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo no | avdmanager create avd --force --name ambihue-smoke --package "$IMAGE"
+          "$ANDROID_HOME/emulator/emulator" -avd ambihue-smoke -port 5556 -accel on -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim > /tmp/ambihue-emulator.log 2>&1 &
+          timeout 90 adb -s emulator-5556 wait-for-device
+          timeout 240 bash -c 'until [ "$(adb -s emulator-5556 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb -s emulator-5556 shell input keyevent KEYCODE_WAKEUP
+      - name: Actual release APK smoke
+        run: python3 android/tests/runtime/smoke.py --serial emulator-5556 --variant release --apk android/app/build/outputs/apk/release/app-release.apk
+      - name: Debug APK authenticated persistence and lifecycle smoke
+        run: python3 android/tests/runtime/smoke.py --serial emulator-5556 --variant debug --apk android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Shut down dedicated emulator
+        if: always()
+        run: adb -s emulator-5556 emu kill || true
