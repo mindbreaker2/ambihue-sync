@@ -135,6 +135,16 @@ html.tv { --bg:#131521; --card:#252839; --text:#f4f4fa; --muted:#c0c5d6; --field
 @media (max-width:380px){.room-visual .room-orientation{grid-template-columns:minmax(0,1fr);}.room-visual .room-plan{max-width:230px;justify-self:center;}}
 
 .room-visual .room-elevation[data-editable="true"]{cursor:crosshair;touch-action:manipulation}
+
+.diagnostics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.diagnostics-grid .card{margin:0;padding:13px}
+.tv .diagnostics-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.diagnostics-grid small{display:block;color:var(--muted);font-size:14px}
+.diagnostics-grid strong{font-size:23px}
+.diag-rgb{display:inline-flex;gap:8px;align-items:center;font-size:13px;white-space:nowrap;margin:5px 10px 5px 0}
+.diag-swatch{display:inline-block;width:28px;height:20px;border:1px solid var(--muted);border-radius:4px;vertical-align:middle}
+.diag-edges{display:flex;flex-wrap:wrap;gap:6px;max-height:210px;overflow:auto}
+.tv .diag-rgb{font-size:16px}
 </style>
 </head>
 <body>
@@ -277,7 +287,79 @@ const translations = {
   "Left and right are viewed while sitting facing the TV.": "Gauche et droite : assis face à la TV.",
   "Room layout saved": "Configuration du salon enregistrée",
   "Unable to update room layout": "Impossible d’enregistrer la configuration du salon",
-  "Illustration only; changing the sofa does not change lamp positions or colours.": "Illustration uniquement : le canapé ne modifie ni les positions ni les couleurs des lampes.", "Response presets": "Profils de réactivité", "Cinema": "Film", "Game": "Jeu", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.": "Ces profils modifient seulement le lissage. La cadence réelle dépend de la TV et du pont Hue."
+  "Illustration only; changing the sofa does not change lamp positions or colours.": "Illustration uniquement : le canapé ne modifie ni les positions ni les couleurs des lampes.", "Response presets": "Profils de réactivité",
+  "Profiles": "Profils",
+  "Active profile": "Profil actif",
+  "Edit profiles": "Modifier les profils",
+  "Edit": "Modifier",
+  "Activate": "Activer",
+  "Profile saved": "Profil enregistré",
+  "Profile activated": "Profil activé",
+  "Unable to save profile": "Impossible d’enregistrer le profil",
+  "Save profile": "Enregistrer le profil",
+  "Discard unsaved profile changes?": "Abandonner les modifications non enregistrées du profil ?",
+  "Source": "Source des couleurs",
+  "Automatic": "Automatique",
+  "Processed": "Traitée (Ambilight)",
+  "Measured": "Mesurée (image)",
+  "Automatic prefers processed colours and falls back only when data is unavailable or invalid. A valid black frame remains black.": "Automatique privilégie les couleurs traitées et utilise les couleurs mesurées uniquement si les données sont indisponibles ou invalides. Une image noire valide reste noire.",
+  "An explicit source never silently changes. If processed colours stay black on your TV, try measured.": "Une source imposée ne bascule pas silencieusement. Si les couleurs traitées restent noires sur votre TV, essayez les couleurs mesurées.",
+  "Each profile keeps its own brightness, saturation, smoothing and colour source.": "Chaque profil conserve sa luminosité, sa saturation, son lissage et sa source de couleurs.",
+  "Game reduces colour smoothing; actual update rates depend on the TV and Hue Bridge, not the 144 Hz panel refresh rate.": "Le profil Jeu réduit le lissage des couleurs ; la cadence réelle dépend de la TV et du pont Hue, pas des 144 Hz de la dalle.",
+  "Diagnostics": "Diagnostic",
+  "Live diagnostics": "Diagnostic en direct",
+  "Read-only measurements": "Mesures en lecture seule",
+  "Selected source": "Source sélectionnée",
+  "Effective source": "Source effective",
+  "Valid reads / s": "Lectures valides/s",
+  "Changed frames / s": "Images différentes/s",
+  "Successful sends / s": "Envois réussis/s",
+  "Frame age": "Âge de l’image",
+  "Read latency": "Latence de lecture",
+  "Valid reads": "Lectures valides",
+  "Repeated reads": "Lectures identiques",
+  "Successful sends": "Envois réussis",
+  "Failed reads": "Lectures en erreur",
+  "Failed sends": "Envois en erreur",
+  "REST successes": "REST : réussis",
+  "REST failures": "REST : erreurs",
+  "REST skipped": "REST : non nécessaires",
+  "REST send failed": "Erreur d’envoi REST",
+  "Precise-gradient REST counters are separate; mapped and sent colours below refer to the DTLS stream.": "Les compteurs REST du ruban précis sont distincts ; les couleurs calculées et envoyées ci-dessous concernent le flux DTLS.",
+  "Last error": "Dernière erreur",
+  "Mapped colour": "Couleur calculée",
+  "Sent colour": "Couleur envoyée",
+  "Received TV edge colours": "Couleurs reçues des bords de la TV",
+  "Light channel": "Canal de la lampe",
+  "These are local measurements, not the actual LED refresh rate or proof of packet delivery.": "Ce sont les mesures locales, pas la fréquence réelle des LED ni une preuve de réception des paquets.",
+  "No measurements available": "Aucune mesure disponible",
+  "Unable to load diagnostics": "Impossible de charger le diagnostic",
+  "Profile unavailable": "Profil indisponible",
+  "No measurements available": "Aucune mesure disponible",
+  "Individual calibration": "Calibration individuelle",
+  "Lamp intensity": "Intensité de la lampe",
+  "Responsiveness": "Réactivité",
+  "Default calibration": "Calibration par défaut",
+  "Save calibration": "Enregistrer la calibration",
+  "Reset calibration": "Rétablir la calibration",
+  "Calibration saved": "Calibration enregistrée",
+  "Calibration restored": "Calibration rétablie",
+  "Calibration unavailable": "Calibration indisponible",
+  "The lamp or area changed. Unsaved drafts have been discarded.": "La lampe ou la zone a changé. Les modifications non enregistrées ont été abandonnées.",
+  "Unable to save calibration": "Impossible d’enregistrer la calibration",
+  "Source unavailable": "Source indisponible",
+  "Sync error": "Erreur de synchronisation",
+  "Stale source frame": "Image source périmée",
+  "Identify lamp": "Identifier la lampe",
+  "To verify the physical lamp, turn off synchronization, then use the Hue app to identify the light by its name. Return here and adjust the zone, intensity and responsiveness.": "Pour vérifier la lampe physique, désactivez la synchronisation, puis identifiez la lampe par son nom dans l’application Hue. Revenez ici et ajustez la zone, l’intensité et la réactivité.",
+  "Identification is manual. This app does not flash, switch on or take ownership of lights for identification.": "L’identification est manuelle. Cette application ne fait pas clignoter ni allumer les lampes pour les identifier.",
+  "Discard unsaved lamp changes?": "Abandonner les modifications non enregistrées de la lampe ?",
+  "Intensity attenuates only this lamp; above 1× responsiveness means faster transitions.": "L’intensité atténue seulement cette lampe ; une réactivité supérieure à 1× accélère ses transitions.",
+  "Local calibration does not change the Hue area.": "La calibration locale ne modifie pas la zone Hue.",
+  "Restore lamp defaults": "Rétablir les réglages de la lampe",
+  "Received": "Reçu",
+  "Sent": "Envoyé",
+  "Unavailable": "Indisponible", "Cinema": "Film", "Game": "Jeu", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.": "Ces profils modifient seulement le lissage. La cadence réelle dépend de la TV et du pont Hue."
 };
 const T = (d, e) => de ? d : fr ? (translations[e] ?? e) : e;
 const $app = document.getElementById("app");
@@ -291,16 +373,26 @@ let step = null;          // current wizard step or "settings"
 let timers = [];
 let positionDirty = false;
 let positionSaving = false;
+let calibrationDirty = false;
+let calibrationSaving = false;
+let profileDirty = false;
+let profileSaving = false;
 let fromSettings = false;
 let renderId = 0;
 const settingDirty = new Set();
 function confirmDiscard() {
-  return !positionDirty || confirm(T("Nicht gespeicherte Änderungen verwerfen?", "Discard unsaved position changes?"));
+  return !(positionDirty||calibrationDirty) || confirm(T("Nicht gespeicherte Lampenänderungen verwerfen?", "Discard unsaved lamp changes?"));
 }
 function backInApp() {
+  if(step==="profiles") {
+    if(profileSaving)return true;
+    if(!profileDirty||confirm(T("Nicht gespeicherte Profiländerungen verwerfen?", "Discard unsaved profile changes?"))){profileDirty=false;go("settings")}
+    return true;
+  }
+  if(step==="diagnostics"){go("settings");return true;}
   if(step==="positions") {
-    if(positionSaving)return true;
-    if(confirmDiscard()){positionDirty=false;go("settings")}
+    if(positionSaving||calibrationSaving)return true;
+    if(confirmDiscard()){positionDirty=false;calibrationDirty=false;go("settings")}
     return true;
   }
   if(step==="adjust-tv") { go("settings"); return true; }
@@ -609,16 +701,14 @@ const screens = {
 
     <h2>${T("Farbe und Bewegung", "Colour and motion")}</h2>
     <div class="card">
-      ${slider("brightness", T("Helligkeit", "Brightness"), 5, 100, 5, Math.round(S.brightness * 100), v => v + " %")}
-      ${slider("saturation", T("Sättigung", "Saturation"), 0, 200, 5, Math.round(S.saturation * 100), v => v + " %")}
-      ${slider("smoothingMs", T("Glättung", "Smoothing"), 0, 3000, 10, S.smoothingMs, v => v + " ms")}
-      <p>${T("Reaktionsprofile", "Response presets")}</p>
-      <div class="seg" id="responsePreset">
-        <button data-ms="150">${T("Film", "Cinema")} · 150 ms</button>
-        <button data-ms="60">${T("Spiel", "Game")} · 60 ms</button>
+      <p>${T("Aktives Profil", "Active profile")}</p>
+      <div class="seg" id="profileQuick" role="group" aria-label="${T("Aktives Profil","Active profile")}">
+        <button data-profile="film" aria-pressed="false">${T("Film","Cinema")}</button>
+        <button data-profile="game" aria-pressed="false">${T("Spiel","Game")}</button>
       </div>
-      <p class="rangehint">${T("Profile ändern nur die Glättung. Die tatsächliche Rate hängt von TV und Hue Bridge ab.", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.")}</p>
-      ${tvMode ? '<p class="rangehint">← / →</p>' : ''}
+      <p class="rangehint" id="profileSummary">—</p>
+      <button class="btn soft" id="editProfiles">${T("Profile bearbeiten","Edit profiles")}</button>
+      <p class="rangehint">${T("Spiel reduziert die Glättung. Die tatsächliche Rate hängt von TV und Hue Bridge ab, nicht von 144 Hz.","Game reduces colour smoothing; actual update rates depend on the TV and Hue Bridge, not the 144 Hz panel refresh rate.")}</p>
     </div>
 
     </section><section>
@@ -629,6 +719,8 @@ const screens = {
       <div class="row"><div class="grow">${T("Lampenpositionen", "Light positions")}<small>${T("Lokale Anpassung", "Local mapping overrides")}</small></div><button class="btn soft" style="width:auto;margin:0;padding:10px 14px" id="positions">${T("Bearbeiten", "Edit")}</button></div>
     </div>
 
+    <h2>${T("Diagnose","Diagnostics")}</h2>
+    <div class="card"><button class="btn soft" id="diagnostics">${T("Live-Diagnose","Live diagnostics")}</button><p class="rangehint">${T("Nur Messwerte lesen","Read-only measurements")}</p></div>
     <h2>${T("Hilfe", "Help")}</h2>
     ${faq()}
 
@@ -646,11 +738,17 @@ const screens = {
         updateControls();
       });
     }
-    document.querySelectorAll("#responsePreset button").forEach(b=>b.onclick=async()=>{
-      await saveSetting("smoothingMs",Number(b.dataset.ms));
-      updateControls();
+    document.querySelectorAll("#profileQuick button").forEach(b=>b.onclick=async()=>{
+      if(profileSaving)return;profileSaving=true;
+      try{
+        const r=await api("profiles/select",{active:b.dataset.profile});
+        if(!r.ok)throw Error(r.error||"");
+        await refresh();feedback(T("Profil aktiviert","Profile activated"));
+        updateControls();
+      }catch(e){feedback(T("Profil konnte nicht gespeichert werden","Unable to save profile")+(e.message?": "+e.message:""))}finally{profileSaving=false;}
     });
-    bindSliders();
+    on("editProfiles","click",()=>profilesForm());
+    on("diagnostics","click",()=>diagnosticsForm());
     on("area", "click", () => {fromSettings=true;go("area")});
     on("lights", "click", () => lightsForm(false));
     on("positions", "click", () => positionsForm());
@@ -672,6 +770,134 @@ const screens = {
     updateControls(); upd(); timers.push(setInterval(upd, 2000));
   }
 };
+
+function sourceLabel(key) {
+  return ({auto:T("Automatisch","Automatic"),processed:T("Verarbeitet (Ambilight)","Processed"),measured:T("Gemessen (Bild)","Measured")})[key]||"—";
+}
+function profileLabel(key) { return key==="game"?T("Spiel","Game"):T("Film","Cinema"); }
+async function profilesForm(selectedId,focusId,message) {
+  step="profiles";profileDirty=false;
+  render(`<h1>${T("Profile","Profiles")}</h1><p><span class="spinner"></span></p>`);
+  const requestEpoch=renderId;
+  let r;
+  try{r=await api("profiles")}catch(e){r={ok:false,error:e.message}}
+  if(requestEpoch!==renderId)return;
+  if(!r.ok || !r.profiles?.film || !r.profiles?.game){
+    render(`<h1>${T("Profile","Profiles")}</h1><p>${esc(r.error||T("Profil nicht verfügbar","Profile unavailable"))}</p><button class="btn" id="retryProfile">${T("Erneut versuchen","Retry")}</button>`);
+    on("retryProfile","click",()=>profilesForm(selectedId));return;
+  }
+  const id=["film","game"].includes(selectedId)?selectedId:r.active;
+  const original=r.profiles[id], draft={...original};
+  const sourceKeys=["auto","processed","measured"];
+  render(`<div class="eyebrow">AmbiHue Sync</div><h1>${T("Profile","Profiles")}</h1>
+    <p>${T("Jedes Profil speichert Helligkeit, Sättigung, Glättung und Farbquelle separat.","Each profile keeps its own brightness, saturation, smoothing and colour source.")}</p>
+    <div class="card"><div class="seg" role="group" aria-label="${T("Profile","Profiles")}">
+    ${["film","game"].map(k=>`<button data-edit-profile="${k}" aria-pressed="${k===id}" class="${k===id?"on":""}">${profileLabel(k)}${k===r.active?" · ✓":""}</button>`).join("")}</div>
+    <p id="activeProfileInfo" class="rangehint">${T("Aktives Profil","Active profile")}: ${profileLabel(r.active)}</p></div>
+    <div class="settings-columns"><section class="card">
+      ${slider("profileBrightness",T("Helligkeit","Brightness"),5,100,5,Math.round(draft.brightness*100),v=>v+" %")}
+      ${slider("profileSaturation",T("Sättigung","Saturation"),0,200,5,Math.round(draft.saturation*100),v=>v+" %")}
+      ${slider("profileSmoothing",T("Glättung","Smoothing"),0,3000,10,draft.smoothingMs,v=>v+" ms")}
+      <p class="rangehint">${T("Spiel reduziert die Glättung. Die tatsächliche Rate hängt von TV und Hue Bridge ab, nicht von 144 Hz.","Game reduces colour smoothing; actual update rates depend on the TV and Hue Bridge, not the 144 Hz panel refresh rate.")}</p>
+      </section><section class="card">
+      <h2 style="margin-top:0">${T("Farbquelle","Source")}</h2>
+      ${sourceKeys.map(key=>`<button class="choice ${draft.source===key?"on":""}" data-source="${key}" aria-pressed="${draft.source===key}"><span class="dot"></span>${sourceLabel(key)}</button>`).join("")}
+      <p class="rangehint">${T("Automatisch bevorzugt verarbeitete Farben und weicht nur bei fehlenden oder ungültigen Daten aus. Ein gültiges schwarzes Bild bleibt schwarz.","Automatic prefers processed colours and falls back only when data is unavailable or invalid. A valid black frame remains black.")}</p>
+      <p class="rangehint">${T("Eine feste Quelle wechselt nicht unbemerkt. Falls die verarbeiteten Farben schwarz bleiben, versuche gemessen.","An explicit source never silently changes. If processed colours stay black on your TV, try measured.")}</p>
+      </section></div>
+      <button class="btn" id="saveProfile">${T("Profil speichern","Save profile")}</button>
+      <button class="btn soft" id="activateProfile" ${id===r.active?"disabled":""}>${T("Aktivieren","Activate")} · ${profileLabel(id)}</button>
+      <p id="profileFeedback" role="status" aria-live="polite">${esc(message||"")}</p>`);
+  const epoch=renderId;
+  const refreshDirty=()=>{profileDirty=["brightness","saturation","smoothingMs","source"].some(k=>draft[k]!==original[k])};
+  for(const [el,key,scale,suffix] of [["profileBrightness","brightness",100," %"],["profileSaturation","saturation",100," %"],["profileSmoothing","smoothingMs",1," ms"]]){
+    const input=document.getElementById(el);
+    input.oninput=()=>{draft[key]=Number(input.value)/scale;document.getElementById(el+"-v").textContent=input.value+suffix;refreshDirty()};
+  }
+  document.querySelectorAll("[data-source]").forEach(b=>b.onclick=()=>{
+    if(profileSaving)return;draft.source=b.dataset.source;refreshDirty();
+    document.querySelectorAll("[data-source]").forEach(x=>{const sel=x===b;x.classList.toggle("on",sel);x.setAttribute("aria-pressed",String(sel))})
+  });
+  document.querySelectorAll("[data-edit-profile]").forEach(b=>b.onclick=()=>{
+    if(!profileSaving&&b.dataset.editProfile!==id&&(!profileDirty||confirm(T("Nicht gespeicherte Profiländerungen verwerfen?","Discard unsaved profile changes?"))))profilesForm(b.dataset.editProfile,"selected")
+  });
+  async function commit(activate) {
+    if(profileSaving)return;
+    if(activate&&profileDirty&&!confirm(T("Nicht gespeicherte Profiländerungen verwerfen?","Discard unsaved profile changes?")))return;
+    profileSaving=true;
+    const controls=[...$app.querySelectorAll("button,input")], disabled=controls.map(x=>x.disabled);
+    controls.forEach(x=>x.disabled=true);
+    try{
+      const data=activate?{active:id}:{profile:id,brightness:draft.brightness,saturation:draft.saturation,smoothingMs:draft.smoothingMs,source:draft.source};
+      const response=await api(activate?"profiles/select":"profiles/update",data);
+      if(!response.ok)throw Error(response.error||"");
+      profileDirty=false;if(epoch===renderId)profilesForm(id,"saveProfile",activate?T("Profil aktiviert","Profile activated"):T("Profil gespeichert","Profile saved"))
+    }catch(e){if(epoch===renderId){document.getElementById("profileFeedback").textContent=T("Profil konnte nicht gespeichert werden","Unable to save profile")+(e.message?": "+e.message:"");controls.forEach((x,i)=>x.disabled=disabled[i])}}
+    finally{profileSaving=false}
+  }
+  on("saveProfile","click",()=>commit(false));on("activateProfile","click",()=>commit(true));
+  if(tvMode&&focusId)requestAnimationFrame(()=>{
+    const target=focusId==="selected"?document.querySelector('[data-edit-profile="'+id+'"]'):document.getElementById(focusId);
+    if(target&&!target.disabled){target.focus({preventScroll:true});target.scrollIntoView({block:"nearest"})}
+  });
+}
+
+function diagnosticsForm(){
+  step="diagnostics";
+  render(`<div class="eyebrow">AmbiHue Sync</div><h1>${T("Live-Diagnose","Live diagnostics")}</h1>
+   <p>${T("Nur Messwerte lesen","Read-only measurements")}</p>
+   <p id="diagError" role="status" aria-live="polite"></p>
+   <div id="diagContent"><p>${T("Keine Messwerte verfügbar","No measurements available")}</p></div>
+   <p class="rangehint">${T("Lokale Messungen sind weder die tatsächliche LED-Bildrate noch ein Zustellnachweis.","These are local measurements, not the actual LED refresh rate or proof of packet delivery.")}</p>
+   <button id="diagBack" class="btn soft">${T("Zurück","Back")}</button>`);
+  const epoch=renderId;let loading=false;
+  const number=(v,d=0)=>typeof v==="number"&&Number.isFinite(v)&&v>=0?v.toFixed(d):"—";
+  const rgb=v=>Array.isArray(v)&&v.length===3&&v.every(x=>Number.isFinite(x)&&x>=0&&x<=255)?v.map(Math.round):null;
+  const swatch=v=>{const a=rgb(v);return a?`<span class="diag-rgb"><i class="diag-swatch" style="background:rgb(${a.join(",")})"></i><span>${a.join(" / ")}</span></span>`:"—"};
+  const card=(label,value)=>`<div class="card"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`;
+  const update=async()=>{
+    if(loading || epoch!==renderId)return;loading=true;
+    try{
+      const data=await api("diagnostics");
+      if(epoch!==renderId||!window.document)return;
+      if(!data.ok)throw Error(data.error||"");
+      const d=data.diagnostics||data;
+      const label=k=>typeof k==="string"?sourceLabel(k.toLowerCase()):"—";
+      const error={source_read_failed:T("Lesefehler","Failed reads"),stream_send_failed:T("Sendefehler","Failed sends"),rest_send_failed:T("REST-Sendefehler","REST send failed"),sync_error:T("Synchronisierungsfehler","Sync error"),source_unavailable:T("Quelle nicht verfügbar","Source unavailable"),source_stale:T("Veraltetes Bild","Stale source frame")}[d.lastError]||"—";
+      const vals=[
+        [T("Gewählte Quelle","Selected source"),label(d.selectedSource)],
+        [T("Tatsächliche Quelle","Effective source"),label(d.effectiveSource)],
+        [T("Gültige Bilder/s","Valid reads / s"),number(d.receivedHz,1)],
+        [T("Geänderte Bilder/s","Changed frames / s"),number(d.changedHz,1)],
+        [T("Erfolgreiche Sendungen/s","Successful sends / s"),number(d.sentHz,1)],
+        [T("Bildalter","Frame age"),typeof d.frameAgeMs==="number"?number(d.frameAgeMs)+" ms":"—"],
+        [T("Leselatenz","Read latency"),typeof d.readLatencyMs==="number"?number(d.readLatencyMs)+" ms":"—"],
+        [T("Gültige Lesevorgänge","Valid reads"),number(d.validReads)],
+        [T("Identische Lesevorgänge","Repeated reads"),number(d.repeatedReads)],
+        [T("Erfolgreiche Sendungen","Successful sends"),number(d.successfulSends)],
+        [T("Lesefehler","Failed reads"),number(d.failedReads)],
+        [T("Sendefehler","Failed sends"),number(d.failedSends)],
+        [T("REST erfolgreich","REST successes"),number(d.restSuccessfulSends)],
+        [T("REST Fehler","REST failures"),number(d.restFailedSends)],
+        [T("REST übersprungen","REST skipped"),number(d.restSkippedSends)]
+      ];
+      // Bounded summaries, not persisted frames. Each value is independently validated.
+      const recv=Array.isArray(d.received)?d.received.slice(0,128):[];
+      const mapped=Array.isArray(d.mapped)?d.mapped.slice(0,128):[];
+      const sent=Array.isArray(d.sent)?d.sent.slice(0,128):[];
+      const channels=[...new Set([...mapped,...sent].map(x=>x.channelId).filter(x=>Number.isInteger(x)&&x>=0&&x<=255))].sort((a,b)=>a-b);
+      document.getElementById("diagContent").innerHTML=`<div class="diagnostics-grid">${vals.map(x=>card(...x)).join("")}</div>
+        <p class="rangehint">${T("Letzter Fehler","Last error")}: ${esc(error)}</p>
+        <p class="rangehint">${T("Präzise Gradient-REST-Zähler sind getrennt. Die Farbwerte unten zeigen den DTLS-Datenstrom.","Precise-gradient REST counters are separate; mapped and sent colours below refer to the DTLS stream.")}</p>
+        <div class="card"><h2>${T("Empfangene TV-Randfarben","Received TV edge colours")}</h2><div class="diag-edges">
+          ${recv.filter(x=>["left","right","top","bottom"].includes(x.side)&&Number.isInteger(x.index)&&x.index>=0).map(x=>`<span class="diag-rgb" title="${esc(x.side)} ${x.index}">${esc(({left:T("Links","Left"),right:T("Rechts","Right"),top:T("Oben","Top"),bottom:T("Unten","Bottom")})[x.side])} ${x.index+1} ${swatch(x.rgb)}</span>`).join("")||"—"}</div></div>
+        <div class="card"><h2>${T("Lampenkanal","Light channel")}</h2>${channels.map(id=>`<div class="row"><strong>#${id}</strong><div class="grow"><small>${T("Berechnete Farbe","Mapped colour")}</small>${swatch(mapped.find(x=>x.channelId===id)?.rgb)}</div><div><small>${T("Gesendete Farbe","Sent colour")}</small>${swatch(sent.find(x=>x.channelId===id)?.rgb)}</div></div>`).join("")||"—"}</div>`;
+      document.getElementById("diagError").textContent="";
+    }catch(e){if(epoch===renderId){document.getElementById("diagError").textContent=T("Diagnose konnte nicht geladen werden","Unable to load diagnostics");document.getElementById("diagContent").innerHTML="<p>—</p>"}}
+    finally{loading=false}
+  };
+  on("diagBack","click",()=>go("settings"));update();timers.push(setInterval(update,1000));
+}
 
 function statusText() {
   if (S.mode === "off") return ["", T("Ausgeschaltet", "Turned off"), T("Hue wird nicht vom Fernseher gesteuert.", "Hue is not controlled by the TV.")];
@@ -706,7 +932,12 @@ async function saveSetting(key, value) {
   } finally {settingDirty.delete(key)}
 }
 function updateControls() {
-  if(!settingDirty.has("smoothingMs"))document.querySelectorAll("#responsePreset button").forEach(b=>b.classList.toggle("on",Number(b.dataset.ms)===S.smoothingMs));
+  document.querySelectorAll("#profileQuick button").forEach(b=>{
+    const active=b.dataset.profile===(S.activeProfile||"film");
+    b.classList.toggle("on",active);b.setAttribute("aria-pressed",String(active))
+  });
+  const sum=document.getElementById("profileSummary");
+  if(sum)sum.textContent=`${T("Helligkeit","Brightness")}: ${Math.round(S.brightness*100)}% · ${T("Sättigung","Saturation")}: ${Math.round(S.saturation*100)}% · ${S.smoothingMs} ms · ${sourceLabel(S.source||"auto")}`;
   for(const [id,key] of [["mode","mode"],["smode","stripMode"]]){
     if(!settingDirty.has(key))document.querySelectorAll("#"+id+" button").forEach(b=>b.classList.toggle("on",b.dataset.v===S[key]));
   }
@@ -790,7 +1021,7 @@ function roomPlanMarkup(type){
  // Top-down sofa: the viewer looks up towards TV; chaise extends to TV on the viewer's left or right.
  const arm='#566c84',seat='#7790a3',shadow='#293547',edge='#a5bcc6';
  const chaise=v==='left-l'?'<rect x="55" y="78" width="58" height="80" rx="8" fill="'+seat+'" stroke="'+edge+'" stroke-width="2"/><path d="M65 93H102" stroke="'+arm+'" stroke-width="2"/>':v==='right-l'?'<rect x="207" y="78" width="58" height="80" rx="8" fill="'+seat+'" stroke="'+edge+'" stroke-width="2"/><path d="M218 93H255" stroke="'+arm+'" stroke-width="2"/>':'';
- return `<rect x="10" y="10" width="300" height="172" rx="8" fill="#20293b" stroke="#68738f" stroke-width="2"/><rect x="96" y="18" width="128" height="11" rx="3" fill="#aab8d7"/><rect x="106" y="32" width="108" height="4" rx="2" fill="#667491"/><text x="160" y="53" class="room-plan-label" text-anchor="middle">TV</text><path d="M160 112V69m-8 9 8-9 8 9" fill="none" stroke="#ffd569" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="174" y="84" class="room-plan-label" fill="#e3e7fb">${roomEscape(t.view)}</text><rect x="43" y="110" width="234" height="59" rx="10" fill="${shadow}"/><rect x="52" y="111" width="216" height="47" rx="9" fill="${seat}" stroke="${edge}" stroke-width="2"/>${chaise}<rect x="48" y="154" width="224" height="17" rx="6" fill="${arm}"/><rect x="42" y="111" width="16" height="43" rx="5" fill="${arm}"/><rect x="262" y="111" width="16" height="43" rx="5" fill="${arm}"/><path d="M124 113v39m72-39v39" stroke="${arm}" stroke-width="2"/><text x="25" y="69" class="room-plan-label">${roomEscape(t.left)}</text><text x="295" y="69" text-anchor="end" class="room-plan-label">${roomEscape(t.right)}</text>`;
+ return `<rect x="10" y="10" width="300" height="172" rx="8" fill="#20293b" stroke="#68738f" stroke-width="2"/><rect x="96" y="18" width="128" height="11" rx="3" fill="#aab8d7"/><rect x="106" y="32" width="108" height="4" rx="2" fill="#667491"/><text x="160" y="53" class="room-plan-label" text-anchor="middle">TV</text><path d="M160 112V80m-8 9 8-9 8 9" fill="none" stroke="#ffd569" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><text x="160" y="68" text-anchor="middle" class="room-plan-label" fill="#e3e7fb">${roomEscape(t.view)}</text><rect x="43" y="110" width="234" height="59" rx="10" fill="${shadow}"/><rect x="52" y="111" width="216" height="47" rx="9" fill="${seat}" stroke="${edge}" stroke-width="2"/>${chaise}<rect x="48" y="154" width="224" height="17" rx="6" fill="${arm}"/><rect x="42" y="111" width="16" height="43" rx="5" fill="${arm}"/><rect x="262" y="111" width="16" height="43" rx="5" fill="${arm}"/><path d="M124 113v39m72-39v39" stroke="${arm}" stroke-width="2"/><text x="25" y="69" class="room-plan-label">${roomEscape(t.left)}</text><text x="295" y="69" text-anchor="end" class="room-plan-label">${roomEscape(t.right)}</text>`;
 }
 function roomVisual(sofaType,channels,selectedId,config={}){
  const t=roomText(),v=roomSofaKind(sofaType),list=Array.isArray(channels)?channels:[],selected=list.find(c=>c.channelId===selectedId);
@@ -803,8 +1034,8 @@ function roomPreviewPosition(root,x,z){
 }
 function roomUpdateSofa(root,type){const v=roomSofaKind(type),plan=root?.querySelector('[data-room-plan]');if(plan)plan.innerHTML=roomPlanMarkup(v);const input=root?.querySelector('#sofaType');if(input)input.value=v;return v;}
 
-async function positionsForm(selectedId, focusId, savedMessage) {
-  step="positions"; positionDirty=false;
+async function positionsForm(selectedId, focusId, savedMessage, carry={}) {
+  step="positions"; positionDirty=false;calibrationDirty=false;
   render(`<h1>${T("Lampenpositionen", "Light positions")}</h1><p><span class="spinner"></span></p>`);
   const epoch=renderId;
   let r;
@@ -821,6 +1052,17 @@ async function positionsForm(selectedId, focusId, savedMessage) {
   let sofaSaving = false, sofaRevision = 0;
   const c = channels.find(x=>x.channelId===selectedId) || channels.find(x=>x.editable) || channels[0];
   const format=(n)=>Number(n).toFixed(2);
+  const bindingTag=typeof c?.bindingTag==="string"&&/^[a-f0-9]{64}$/.test(c.bindingTag)?c.bindingTag:null;
+  const carryMatches=carry.base&&carry.base.areaId===r.areaId&&carry.base.channelId===c?.channelId&&
+    bindingTag!==null&&carry.base.bindingTag===bindingTag;
+  if((carry.position||carry.calibration)&&!carryMatches){
+    carry={};
+    savedMessage=T("Lampe oder Bereich geändert. Nicht gespeicherte Entwürfe wurden verworfen.","The lamp or area changed. Unsaved drafts have been discarded.")
+  }
+  const lampBase={areaId:r.areaId,channelId:c?.channelId,bindingTag};
+  const calEditable=!!c?.editable && bindingTag!==null && c.calibrationEditable!==false && Number.isFinite(c.intensity) && Number.isFinite(c.reactivity);
+  const draftPos=carry.position||{x:c?.x,z:c?.z};
+  const draftCal=carry.calibration||{intensity:c?.intensity,reactivity:c?.reactivity};
   const sofaOptions = [
     ["straight", T("Gerades Sofa", "Straight sofa")],
     ["left-l", T("Ecksofa links", "Left corner")],
@@ -828,26 +1070,39 @@ async function positionsForm(selectedId, focusId, savedMessage) {
   ];
   render(`<div class="eyebrow">AmbiHue Sync</div><h1>${T("Lampenpositionen","Light positions")}</h1>
     <p>${T("Verändere die Zuordnung in dieser App. Der Hue Entertainment-Bereich bleibt unverändert.", "Adjust the mapping in this app. Your Hue entertainment area is unchanged.")}</p>
+    <details><summary>${T("Lampe identifizieren","Identify lamp")}</summary>
+      <p>${T("Schalte die Synchronisierung aus und identifiziere die Lampe in der Hue-App anhand ihres Namens. Kehre hierher zurück und passe Zone, Intensität und Reaktionsfähigkeit an.","To verify the physical lamp, turn off synchronization, then use the Hue app to identify the light by its name. Return here and adjust the zone, intensity and responsiveness.")}</p>
+      <p class="rangehint">${T("Die Identifizierung ist manuell; diese App lässt keine Lampen blinken oder schaltet sie zur Identifizierung ein.","Identification is manual. This app does not flash, switch on or take ownership of lights for identification.")}</p>
+    </details>
     <div class="card positions-list">${channels.length?channels.map(x=>`<button class="choice ${x===c?"on":""}" data-channel="${x.channelId}"><span class="dot"></span><span>${esc(x.name)} <small> · #${x.channelId} ${x.overridden?" · ✓":""} ${x.editable?"":" · 🔒"}</small></span></button>`).join(""):`<p>${T("Keine Lampen", "No lights")}</p>`}</div>
     ${c?`<div class="position-grid"><div class="card">
       <h2 style="margin-top:0">${T("Raumaufteilung","Room layout")}</h2>
       <div class="seg sofa-choices" role="group" aria-label="${T("Raumaufteilung","Room layout")}">${sofaOptions.map(([id,label])=>`<button data-sofa="${id}" class="${id===sofaType?"on":""}" aria-pressed="${id===sofaType}">${label}</button>`).join("")}</div>
       <p class="rangehint">${T("Links und rechts gelten vom Sofa aus mit Blick auf den TV.","Left and right are viewed while sitting facing the TV.")}</p>
-      <div id="roomHost">${roomVisual(sofaType,channels,c.channelId,{controls:false})}</div>
+      <div id="roomHost">${roomVisual(sofaType,channels.map(x=>x===c?{...x,...draftPos}:x),c.channelId,{controls:false})}</div>
       <p class="rangehint">${T("Nur Illustration; das Sofa verändert weder Lampenpositionen noch Farben.","Illustration only; changing the sofa does not change lamp positions or colours.")}</p></div>
       <div class="card"><h2 style="margin-top:0">${esc(c.name)}</h2>
       <p>${T("Hue-Position", "Hue position")}: X ${format(c.hueX)}, Z ${format(c.hueZ)}</p>
-      ${c.editable?`<label class="row" for="px"><span class="grow">${T("Links / rechts","Left / right")}</span><b id="vx">${format(c.x)}</b></label><input id="px" type="range" min="-1" max="1" step="0.05" value="${c.x}" aria-label="X">
-      <label class="row" for="pz"><span class="grow">${T("Unten / oben","Bottom / top")}</span><b id="vz">${format(c.z)}</b></label><input id="pz" type="range" min="-1" max="1" step="0.05" value="${c.z}" aria-label="Z">
+      ${c.editable&&bindingTag!==null?`<label class="row" for="px"><span class="grow">${T("Links / rechts","Left / right")}</span><b id="vx">${format(draftPos.x)}</b></label><input id="px" type="range" min="-1" max="1" step="0.05" value="${draftPos.x}" aria-label="X">
+      <label class="row" for="pz"><span class="grow">${T("Unten / oben","Bottom / top")}</span><b id="vz">${format(draftPos.z)}</b></label><input id="pz" type="range" min="-1" max="1" step="0.05" value="${draftPos.z}" aria-label="Z">
       <p class="rangehint">${T("Abstand zum TV wird für die Farbzuordnung nicht genutzt.", "Depth is not used by the colour mapper.")}</p>
       <div class="inline-actions"><button class="btn mini soft" data-preset="x,-1">${T("Links","Left")}</button><button class="btn mini soft" data-preset="x,0">${T("Mitte","Centre")}</button><button class="btn mini soft" data-preset="x,1">${T("Rechts","Right")}</button></div>
       <div class="inline-actions"><button class="btn mini soft" data-preset="z,1">${T("Oben","Top")}</button><button class="btn mini soft" data-preset="z,0">${T("Mitte","Centre")}</button><button class="btn mini soft" data-preset="z,-1">${T("Unten","Bottom")}</button></div>
       <button class="btn" id="save">${T("Speichern", "Save position")}</button>
-      <button class="btn soft" id="resetPosition" ${c.overridden?"":"disabled"}>${T("Hue-Position wiederherstellen", "Restore Hue position")}</button><p id="positionError" role="alert">${esc(savedMessage||"")}</p>`:`<p>${T("Diese Lampe nutzt mehrere Kanäle oder eine besondere Geometrie; ihre Hue-Position bleibt erhalten.", "This light uses multiple channels or special geometry; its Hue position is retained.")}</p>`}
+      <button class="btn soft" id="resetPosition" ${c.overridden?"":"disabled"}>${T("Hue-Position wiederherstellen", "Restore Hue position")}</button><p id="positionError" role="alert">${esc(carry.messageType==="calibration"?"":savedMessage||"")}</p>`:`<p>${T("Diese Lampe nutzt mehrere Kanäle oder eine besondere Geometrie; ihre Hue-Position bleibt erhalten.", "This light uses multiple channels or special geometry; its Hue position is retained.")}</p>`}
+      ${calEditable?`<h2>${T("Individuelle Kalibrierung","Individual calibration")}</h2>
+      ${slider("lampIntensity",T("Lampenintensität","Lamp intensity"),0,100,5,Math.round(draftCal.intensity*100),v=>v+" %")}
+      ${slider("lampReactivity",T("Reaktionsfähigkeit","Responsiveness"),50,200,5,Math.round(draftCal.reactivity*100),v=>(v/100).toFixed(2)+"×")}
+      <p class="rangehint">${T("Intensität dämpft nur diese Lampe; Reaktionsfähigkeit über 1× beschleunigt ihre Übergänge.","Intensity attenuates only this lamp; above 1× responsiveness means faster transitions.")}</p>
+      <p class="rangehint">${T("Die lokale Kalibrierung ändert den Hue-Bereich nicht.","Local calibration does not change the Hue area.")}</p>
+      <button class="btn" id="saveCalibration">${T("Kalibrierung speichern","Save calibration")}</button>
+      <button class="btn soft" id="resetCalibration" ${c.calibrationOverridden?"":"disabled"}>${T("Kalibrierung zurücksetzen","Reset calibration")}</button>
+      <p id="calibrationFeedback" role="status" aria-live="polite">${esc(carry.messageType==="calibration"?savedMessage||"":"")}</p>
+      `:(c.editable?`<p class="rangehint">${T("Kalibrierung nicht verfügbar","Calibration unavailable")}</p>`:"")}
       </div></div>`:""}
     <button class="btn ghost" id="back">${T("Zurück", "Back to settings")}</button>`);
-  document.querySelectorAll("[data-channel]").forEach(b=>b.onclick=()=>{if(!positionSaving&&confirmDiscard())positionsForm(Number(b.dataset.channel),"selected")});
-  on("back","click",()=>{if(!positionSaving&&confirmDiscard()){positionDirty=false;go("settings")}});
+  document.querySelectorAll("[data-channel]").forEach(b=>b.onclick=()=>{if(!positionSaving&&!calibrationSaving&&confirmDiscard())positionsForm(Number(b.dataset.channel),"selected")});
+  on("back","click",()=>{if(!positionSaving&&!calibrationSaving&&confirmDiscard()){positionDirty=false;calibrationDirty=false;go("settings")}});
   if(tvMode&&focusId)requestAnimationFrame(()=>{
     const target=focusId==="selected"?document.querySelector('[data-channel="'+c?.channelId+'"]'):document.getElementById(focusId);
     if(target&&!target.disabled){target.focus({preventScroll:true});target.scrollIntoView({block:"nearest"})}
@@ -896,21 +1151,31 @@ async function positionsForm(selectedId, focusId, savedMessage) {
   }
   roomHost?.addEventListener("click",event=>{
     const marker=event.target.closest?.("[data-channel-id]");
-    if(!marker || positionSaving)return;
+    if(!marker || positionSaving || calibrationSaving)return;
     const id=Number(marker.getAttribute("data-channel-id"));
     if(id!==c?.channelId && channels.some(x=>x.channelId===id) && confirmDiscard()) positionsForm(id,"selected");
   });
-  if(!c?.editable)return;
+  if(!c?.editable||bindingTag===null)return;
   const px=document.getElementById("px"), pz=document.getElementById("pz");
+  const intensityEl=document.getElementById("lampIntensity"),reactivityEl=document.getElementById("lampReactivity");
+  const calDraft=()=>({intensity:Number(intensityEl?.value)/100,reactivity:Number(reactivityEl?.value)/100});
+  function calPreview() {
+    if(!calEditable)return;
+    const cal=calDraft();
+    calibrationDirty=cal.intensity!==c.intensity||cal.reactivity!==c.reactivity;
+    document.getElementById("lampIntensity-v").textContent=intensityEl.value+" %";
+    document.getElementById("lampReactivity-v").textContent=cal.reactivity.toFixed(2)+"×";
+  }
+  if(calEditable){intensityEl.oninput=calPreview;reactivityEl.oninput=calPreview;calPreview()}
   const preview=()=>{positionDirty=Number(px.value)!==Number(c.x)||Number(pz.value)!==Number(c.z);document.getElementById("vx").textContent=format(px.value);document.getElementById("vz").textContent=format(pz.value);roomPreviewPosition(roomHost,px.value,pz.value)};
-  px.oninput=preview;pz.oninput=preview;
+  px.oninput=preview;pz.oninput=preview;preview();
   // Touch/click moves only the highlighted draft in the elevation. The top
   // view has no coordinates; actual saving still requires the Save button.
   const elevation=roomHost.querySelector(".room-elevation");
   if(elevation){
     elevation.setAttribute("data-editable","true");
     elevation.addEventListener("click",event=>{
-      if(positionSaving || event.target.closest?.("[data-channel-id]") || typeof elevation.createSVGPoint!=="function")return;
+      if(positionSaving || calibrationSaving || event.target.closest?.("[data-channel-id]") || typeof elevation.createSVGPoint!=="function")return;
       try{
         const matrix=elevation.getScreenCTM();if(!matrix)return;
         const p=elevation.createSVGPoint();p.x=event.clientX;p.y=event.clientY;
@@ -923,20 +1188,39 @@ async function positionsForm(selectedId, focusId, savedMessage) {
     });
   }
   document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const [key,value]=b.dataset.preset.split(",");(key==="x"?px:pz).value=value;preview()});
+  const allControls=()=>[px,pz,intensityEl,reactivityEl,...document.querySelectorAll("[data-preset]"),...["save","resetPosition","saveCalibration","resetCalibration"].map(id=>document.getElementById(id))].filter(Boolean);
+  function freezeControls(){
+    const controls=allControls(),old=controls.map(x=>x.disabled);
+    controls.forEach(x=>x.disabled=true);
+    return ()=>controls.forEach((x,i)=>x.disabled=old[i]);
+  }
   const commit=async(reset)=>{
-    if(positionSaving)return;positionSaving=true;
-    const epoch=renderId;
-    const buttons=["save","resetPosition"].map(id=>document.getElementById(id));
-    const controls=[px,pz,...document.querySelectorAll("[data-preset]")];
-    buttons.forEach(b=>b.disabled=true);controls.forEach(b=>b.disabled=true);
+    if(positionSaving||calibrationSaving)return;positionSaving=true;
+    const epoch=renderId,unfreeze=freezeControls();
+    const pendingCal=calibrationDirty&&calEditable?calDraft():null;
     try {
-      const result=await api(reset?"positions/reset":"positions", {areaId:r.areaId,channelId:c.channelId,...(reset?{}:{x:Number(px.value),z:Number(pz.value)})});
+      const result=await api(reset?"positions/reset":"positions",{...lampBase,...(reset?{}:{x:Number(px.value),z:Number(pz.value)})});
       if(!result.ok)throw Error(result.error||"Unable to save");
       positionDirty=false;
-      if(step==="positions"&&epoch===renderId)positionsForm(c.channelId,"save",reset?T("Hue-Position wiederhergestellt","Hue position restored"):T("Position gespeichert","Position saved"));
-    } catch(e) {if(epoch===renderId){document.getElementById("positionError").textContent=e.message;buttons[0].disabled=false;buttons[1].disabled=!c.overridden;controls.forEach(b=>b.disabled=false);}} finally {positionSaving=false;}
+      if(step==="positions"&&epoch===renderId)positionsForm(c.channelId,"save",reset?T("Hue-Position wiederhergestellt","Hue position restored"):T("Position gespeichert","Position saved"),{base:lampBase,...(pendingCal?{calibration:pendingCal}:{})});
+    } catch(e) {if(epoch===renderId){document.getElementById("positionError").textContent=e.message;unfreeze()}}
+    finally{positionSaving=false}
+  };
+  const commitCal=async(reset)=>{
+    if(positionSaving||calibrationSaving||!calEditable)return;calibrationSaving=true;
+    const epoch=renderId,unfreeze=freezeControls();
+    const pendingPos=positionDirty?{x:Number(px.value),z:Number(pz.value)}:null;
+    try{
+      const data={...lampBase,...(reset?{}:calDraft())};
+      const response=await api(reset?"calibrations/reset":"calibrations",data);
+      if(!response.ok)throw Error(response.error||"");
+      calibrationDirty=false;
+      if(epoch===renderId)positionsForm(c.channelId,"saveCalibration",reset?T("Kalibrierung wiederhergestellt","Calibration restored"):T("Kalibrierung gespeichert","Calibration saved"),{base:lampBase,messageType:"calibration",...(pendingPos?{position:pendingPos}:{})});
+    }catch(e){if(epoch===renderId){document.getElementById("calibrationFeedback").textContent=T("Kalibrierung konnte nicht gespeichert werden","Unable to save calibration")+(e.message?": "+e.message:"");unfreeze()}}
+    finally{calibrationSaving=false}
   };
   on("save","click",()=>commit(false)); on("resetPosition","click",()=>commit(true));
+  on("saveCalibration","click",()=>commitCal(false));on("resetCalibration","click",()=>commitCal(true));
 }
 
 /* ---------- start ---------- */

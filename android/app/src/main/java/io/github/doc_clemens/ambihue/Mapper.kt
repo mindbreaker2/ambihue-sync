@@ -8,6 +8,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
+data class LampCalibration(val intensity: Float = 1f, val reactivity: Float = 1f) {
+    init { require(intensity.isFinite() && intensity in 0f..1f && reactivity.isFinite() && reactivity in 0.5f..2f) { "invalid calibration" } }
+    companion object {
+        fun parse(i: Number, r: Number): LampCalibration {
+            require(i.toDouble() in 0.0..1.0 && r.toDouble() in 0.5..2.0) { "invalid calibration" }
+            return LampCalibration(i.toFloat(),r.toFloat())
+        }
+    }
+}
 typealias Zone = Pair<String, Int>
 
 /**
@@ -19,12 +28,16 @@ object PositionOverrides {
         val channelId: Int, val name: String, val hueX: Double, val hueZ: Double,
         val x: Double, val z: Double, val overridden: Boolean, val editable: Boolean,
         val reason: String?, val binding: String?,
+        val calibration: LampCalibration = LampCalibration(), val calibrationOverridden: Boolean = false,
     ) {
+        val bindingTag: String? get() = binding?.let { java.security.MessageDigest.getInstance("SHA-256")
+            .digest(it.toByteArray(Charsets.UTF_8)).joinToString("") { b -> "%02x".format(b.toInt() and 0xff) } }
         fun toJson(): JSONObject = JSONObject()
             .put("channelId", channelId).put("name", name)
             .put("hueX", hueX).put("hueZ", hueZ).put("x", x).put("z", z)
             .put("overridden", overridden).put("editable", editable)
-            .put("reason", reason ?: JSONObject.NULL)
+            .put("bindingTag",bindingTag ?: JSONObject.NULL).put("reason", reason ?: JSONObject.NULL).put("intensity",calibration.intensity.toDouble())
+            .put("reactivity",calibration.reactivity.toDouble()).put("calibrationOverridden",calibrationOverridden)
     }
 
     fun validCoordinate(v: Double) = v.isFinite() && v in -1.0..1.0
@@ -57,7 +70,7 @@ object PositionOverrides {
 
     fun describe(
         channels: JSONArray, names: Map<Int, String>, protectedNames: Set<String>,
-        overrides: JSONObject, metadataKnown: Boolean = true,
+        overrides: JSONObject, metadataKnown: Boolean = true, calibrations: JSONObject = JSONObject(),
     ): List<Row> {
         val all = (0 until channels.length()).mapNotNull { channels.optJSONObject(it) }
         val services = all.flatMap(::allServices).groupingBy { it }.eachCount()
@@ -85,8 +98,12 @@ object PositionOverrides {
             val sz = (saved?.opt("z") as? Number)?.toDouble()
             val applied = reason == null && saved?.optString("binding") == bind &&
                 sx != null && sz != null && validCoordinate(sx) && validCoordinate(sz)
+            val c = calibrations.optJSONObject(id.toString())
+            val calibration = if(reason == null && c != null && c.optString("binding") == bind) runCatching {
+                LampCalibration.parse(c.opt("intensity") as Number,c.opt("reactivity") as Number)
+            }.getOrNull() else null
             Row(id, name ?: "Canal $id", hx, hz, if (applied) sx!! else hx, if (applied) sz!! else hz,
-                applied, reason == null, reason, bind)
+                applied, reason == null, reason, bind, calibration ?: LampCalibration(), calibration != null)
         }.sortedBy { it.channelId }
     }
 
@@ -146,18 +163,33 @@ object PositionOverrides {
     fun list(hue: Hue, area: Hue.Area, prefs: Prefs): List<Row> {
         val metadata = metadata(hue, area)
         val protected = metadata.protectedNames + prefs.lights.keys().asSequence().toSet()
-        return describe(area.channels, metadata.names, protected, prefs.positionOverrides(area.id))
+        return describe(area.channels, metadata.names, protected, prefs.positionOverrides(area.id), calibrations=prefs.lampCalibrations(area.id))
     }
 
-    fun save(hue: Hue, area: Hue.Area, prefs: Prefs, channelId: Int, x: Double, z: Double) {
+    fun save(hue: Hue, area: Hue.Area, prefs: Prefs, channelId: Int, x: Double, z: Double, bindingTag: String? = null) {
         require(validCoordinate(x) && validCoordinate(z)) { "position must be in [-1,1]" }
         require(area.id == prefs.areaId) { "area changed" }
         val row = list(hue, area, prefs).singleOrNull { it.channelId == channelId }
             ?: throw IllegalArgumentException("channel not found")
-        require(row.editable && row.binding != null) { "channel position not editable" }
+        require(row.editable && row.binding != null && (bindingTag==null || row.bindingTag==bindingTag)) { "channel changed or not editable" }
         prefs.savePositionOverride(area.id, channelId, row.binding, x, z)
     }
 
+    fun saveCalibration(hue: Hue, area: Hue.Area, prefs: Prefs, channelId: Int, calibration: LampCalibration, bindingTag: String? = null) {
+        require(area.id == prefs.areaId) { "area changed" }
+        val row=list(hue,area,prefs).singleOrNull { it.channelId==channelId } ?: throw IllegalArgumentException("channel not found")
+        require(row.editable && row.binding != null && (bindingTag==null || row.bindingTag==bindingTag)) { "channel changed or not editable" }
+        prefs.saveLampCalibration(area.id,channelId,row.binding,calibration)
+    }
+    fun requireBinding(hue: Hue, area: Hue.Area, prefs: Prefs, channelId: Int, tag: String) {
+        require(list(hue,area,prefs).any { it.channelId==channelId && it.editable && it.bindingTag==tag }) { "channel changed or not editable" }
+    }
+    fun resetCalibration(area: Hue.Area, prefs: Prefs, channelId: Int) {
+        require(area.id == prefs.areaId && (0 until area.channels.length()).any {
+            area.channels.optJSONObject(it)?.optInt("channel_id",-1)==channelId
+        }) { "channel not found" }
+        prefs.resetLampCalibration(area.id,channelId)
+    }
     fun reset(area: Hue.Area, prefs: Prefs, channelId: Int) {
         require(area.id == prefs.areaId && (0 until area.channels.length()).any {
             area.channels.optJSONObject(it)?.optInt("channel_id", -1) == channelId
@@ -181,7 +213,9 @@ class Mapper(
     overrides: JSONObject = JSONObject(),
     protectedNames: Set<String> = emptySet(),
     positionMetadataKnown: Boolean = true,
+    calibrations: JSONObject = JSONObject(),
 ) {
+    val calibrations: Map<Int,LampCalibration>
     private val zones = HashMap<Zone, FloatArray>()
     private val mapping = HashMap<Int, List<Pair<Float, Zone>>>()
     private val tops = ArrayList<Pair<Float, Zone>>()
@@ -203,9 +237,11 @@ class Mapper(
         val samples = HashMap<Int, List<FloatArray>>()
         val byLight = HashMap<String, MutableList<Int>>()
         val pos = HashMap<Int, FloatArray>()
-        val overridden = PositionOverrides.describe(
-            channels, names, protectedNames + lights.keys().asSequence().toSet(), overrides, positionMetadataKnown,
-        ).filter { it.overridden }.associateBy { it.channelId }
+        val rows = PositionOverrides.describe(
+            channels, names, protectedNames + lights.keys().asSequence().toSet(), overrides, positionMetadataKnown, calibrations,
+        )
+        this.calibrations = rows.filter { it.calibrationOverridden }.associate { it.channelId to it.calibration }
+        val overridden = rows.filter { it.overridden }.associateBy { it.channelId }
         for (i in 0 until channels.length()) {
             val ch = channels.getJSONObject(i)
             val id = ch.getInt("channel_id")
@@ -242,7 +278,13 @@ class Mapper(
                 val sum = w.sumOf { it.second.toDouble() }.toFloat().takeIf { it > 0 } ?: 1f
                 for ((k, x) in w) acc[k] = (acc[k] ?: 0f) + s[2] * x / sum / ss.size
             }
-            mapping[id] = acc.filter { it.value > 0.01f }.map { it.value to it.key }
+            // Preserve the original intended total gain (including strip fade),
+            // not unit gain indiscriminately. If all small positive weights
+            // were pruned, retain the original distribution.
+            val total=acc.values.sum()
+            val retained=acc.filter { it.value > 0.01f }.ifEmpty { acc }
+            val kept=retained.values.sum()
+            mapping[id] = retained.map { (k,w) -> (if(kept>0f) w*total/kept else 0f) to k }
         }
     }
 
@@ -333,7 +375,7 @@ class Smoother {
     private val state = HashMap<Int, FloatArray>()
     private var last = System.nanoTime()
 
-    fun step(target: Map<Int, FloatArray>, tauMs: Int, brightness: Float, saturation: Float, sceneCut: Float = 0.35f): Map<Int, FloatArray> {
+    fun step(target: Map<Int, FloatArray>, tauMs: Int, brightness: Float, saturation: Float, sceneCut: Float = 0.35f, calibrations: Map<Int,LampCalibration> = emptyMap()): Map<Int, FloatArray> {
         val now = System.nanoTime()
         val dt = (now - last) / 1e9f
         last = now
@@ -341,7 +383,8 @@ class Smoother {
         for ((id, t) in target) {
             val p = state[id] ?: t.copyOf()
             val jump = (0..2).maxOf { abs(t[it] - p[it]) }
-            val tau = (if (jump > sceneCut) tauMs / 4f else tauMs.toFloat()) / 1000f
+            val calibration = calibrations[id] ?: LampCalibration()
+            val tau = (if (jump > sceneCut) tauMs / 4f else tauMs.toFloat()) / (1000f * calibration.reactivity)
             val k = if (tau > 0) 1 - exp(-dt / tau) else 1f
             val n = FloatArray(3) { p[it] + (t[it] - p[it]) * k }
             state[id] = n
@@ -350,7 +393,7 @@ class Smoother {
                 val y = 0.2126f * r + 0.7152f * g + 0.0722f * b
                 r = y + (r - y) * saturation; g = y + (g - y) * saturation; b = y + (b - y) * saturation
             }
-            out[id] = floatArrayOf((r * brightness).coerceIn(0f, 1f), (g * brightness).coerceIn(0f, 1f), (b * brightness).coerceIn(0f, 1f))
+            out[id] = floatArrayOf((r * brightness * calibration.intensity).coerceIn(0f, 1f), (g * brightness * calibration.intensity).coerceIn(0f, 1f), (b * brightness * calibration.intensity).coerceIn(0f, 1f))
         }
         return out
     }

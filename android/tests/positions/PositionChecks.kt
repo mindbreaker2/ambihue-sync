@@ -80,5 +80,42 @@ fun main() {
     checkCase(runCatching { prefs.sofaType="invalid" }.isFailure && prefs.sofaType=="straight", "invalid sofa rejected without mutation")
     ctx.getSharedPreferences("ambihue",0).edit().putString(Prefs.SOFA_PREF_KEY,"invalid-value").apply()
     checkCase(Prefs(ctx).sofaType=="straight", "corrupt preference safely falls back")
+    val legacy=MemoryContext().also { it.getSharedPreferences("ambihue",0).edit().putFloat("brightness",0.6f)
+        .putFloat("saturation",1.3f).putInt("smoothing_ms",400).apply() }
+    val migrated=Prefs(legacy)
+    checkCase(migrated.syncProfile()==SyncProfile(ProfileId.FILM,0.6f,1.3f,400,FrameSource.AUTO),"legacy Film unchanged")
+    checkCase(migrated.profiles().game==migrated.syncProfile().copy(id=ProfileId.GAME,smoothingMs=60),"Game seeded from legacy except 60ms")
+    migrated.updateProfile(SyncProfile(ProfileId.GAME,0.7f,1.2f,60,FrameSource.MEASURED))
+    val other=Prefs(legacy)
+    other.updateProfile(SyncProfile(ProfileId.FILM,0.8f,1.0f,500,FrameSource.PROCESSED))
+    other.selectProfile(ProfileId.GAME)
+    checkCase(migrated.syncProfile().source==FrameSource.MEASURED && migrated.profiles().film.source==FrameSource.PROCESSED,"both independent edits persisted")
+    migrated.patchActiveProfile(brightness=0.5f,smoothingMs=77)
+    checkCase(other.syncProfile().brightness==0.5f && other.syncProfile().smoothingMs==77 && other.profiles().film.brightness==0.8f,"legacy atomic update active only")
+    for (invalid in listOf(JSONObject().put("brightness",2).put("saturation",1).put("smoothingMs",300).put("source","auto"),
+        JSONObject().put("brightness","0.5").put("saturation",1).put("smoothingMs",3.5).put("source","auto"))) {
+        checkCase(runCatching { SyncProfile.parse(ProfileId.FILM,invalid) }.isFailure,"reject invalid profile")
+    }
+    val tag=PositionOverrides.list(hue,area,prefs).single().bindingTag!!
+    checkCase(tag.matches(Regex("[a-f0-9]{64}")) && !tag.contains("lamp-one"),"opaque stable binding")
+    PositionOverrides.saveCalibration(hue,area,prefs,1,LampCalibration(0.5f,1.5f),tag)
+    val calibrated=PositionOverrides.list(hue,area,Prefs(ctx)).single()
+    checkCase(calibrated.calibrationOverridden && calibrated.calibration==LampCalibration(0.5f,1.5f),"calibration persists")
+    checkCase(runCatching { PositionOverrides.saveCalibration(hue,area,prefs,1,LampCalibration(), "0".repeat(64)) }.isFailure,"stale client tag rejected")
+    val calMap=Mapper(topo,channels,names,JSONObject(),120,calibrations=prefs.lampCalibrations(area.id))
+    val white=colors.mapValues { floatArrayOf(1f,1f,1f) }
+    val black=colors.mapValues { floatArrayOf(0f,0f,0f) }
+    checkCase(calMap.map(white).getValue(1).all { kotlin.math.abs(it-1f)<0.0001f },"white preserved after weight pruning")
+    checkCase(calMap.map(black).getValue(1).all { it==0f },"black preserved")
+    checkCase(Smoother().step(calMap.map(white),0,1f,1f,calibrations=calMap.calibrations).getValue(1).all { kotlin.math.abs(it-0.5f)<0.0001f },"individual intensity applied")
+    checkCase(Mapper(topo,JSONArray().put(channel(1,"other-rid",0.0,0.0)),names,JSONObject(),120,calibrations=prefs.lampCalibrations(area.id)).calibrations.isEmpty(),"reassigned channel ignored")
+    checkCase(Mapper(topo,channels,names,JSONObject(),120,positionMetadataKnown=false,calibrations=prefs.lampCalibrations(area.id)).calibrations.isEmpty(),"unknown metadata ignores calibration")
+    checkCase(Mapper(topo,channels,names,JSONObject(),120,protectedNames=setOf("Regular"),calibrations=prefs.lampCalibrations(area.id)).calibrations.isEmpty(),"gradient calibration excluded")
+    val strip=JSONObject().put("Regular",JSONObject().put("lengthCm",240).put("fade",true))
+    val fade=Mapper(topo,channels,names,strip,120).map(white).getValue(1)[0]
+    val noFade=Mapper(topo,channels,names,JSONObject().put("Regular",JSONObject().put("lengthCm",240).put("fade",false)),120).map(white).getValue(1)[0]
+    checkCase(fade in 0f..0.99f && kotlin.math.abs(noFade-1f)<0.0001f,"strip fade maintained after normalization")
+    PositionOverrides.resetCalibration(area,prefs,1)
+    checkCase(!PositionOverrides.list(hue,area,prefs).single().calibrationOverridden,"reset calibration")
     println("$tests tests PASS")
 }

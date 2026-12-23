@@ -70,6 +70,9 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
         // Changing the room illustration must not interrupt playback or rebuild the mapper.
         if (key == Prefs.SOFA_PREF_KEY) return
+        // Profiles are immutable per-frame snapshots, not mapper geometry.
+        // Wake a waiting worker promptly, but do not rebuild or reset mapping.
+        if (key == Prefs.PROFILES_PREF_KEY) { worker?.interrupt(); return }
         configChanged = true
         worker?.interrupt()
     }
@@ -86,6 +89,13 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     }
 
     // ------------------------------------------------------------------ main loop
+    private fun safeSyncError(error: Exception): String = when (error.message) {
+        "No valid Ambilight frame", "Ambilight source unavailable", "Ambilight frame stale",
+        "entertainment area not found", "TV not reachable", "Ambilight topology unavailable",
+        "Hue area already active or status unknown" -> error.message!!
+        else -> "sync_error"
+    }
+
     private fun sleep(ms: Long) = try { Thread.sleep(ms); true } catch (_: InterruptedException) { false }
 
     private fun loop() {
@@ -93,19 +103,24 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             try {
                 if (!prefs.ready || prefs.mode == "off" || !screenOn.get()) { status.set(Status.IDLE); sleep(2000); continue }
                 val tv = JointSpace(prefs.tvHost, prefs.tvUser, prefs.tvPass)
-                if (prefs.mode == "ambilight" && !ambilightOn(tv)) { status.set(Status.WAITING); sleep(1500); continue }
+                if (prefs.mode == "ambilight" && !canStartAmbilight(ambilightState(tv))) { status.set(Status.WAITING); sleep(1500); continue }
                 streamSession(tv)
             } catch (e: Exception) {
-                Log.w(TAG, "sync error", e)
-                status.set(Status.ERROR); lastError.set(e.message ?: e.javaClass.simpleName)
+                Log.w(TAG, "sync error: " + e.javaClass.simpleName)
+                status.set(Status.ERROR); lastError.set(safeSyncError(e))
+                diagnostics.updateAndGet { previous ->
+                    if (previous.lastError == null) previous.copy(lastError = "sync_error",
+                        lastErrorAtMs = SystemClock.elapsedRealtime()) else previous
+                }
                 sleep(5000)
             }
         }
     }
 
-    /** Ambilight style from the TV menu; if the TV cannot tell, fall back to "does it output colours". */
-    private fun ambilightOn(tv: JointSpace): Boolean =
-        tv.ambilightOn() ?: tv.readLayer("processed").values.any { it[0] + it[1] + it[2] > 0.01f }
+    /** On/off state is independent of RGB. Unknown cannot auto-start a fresh
+     * session, but cannot end an already-owned fresh stream either. */
+    private fun ambilightState(tv: JointSpace): Boolean? =
+        runCatching { tv.ambilightOn() }.getOrNull()
 
     /**
      * Where colours go: channels of normal lights via the entertainment stream (25/s), gradient strips via REST
@@ -119,19 +134,24 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     private fun restLights(capable: Map<String, String>) = if (prefs.stripMode == "precise") capable else emptyMap()
 
     private inner class Output(val hue: Hue, val area: Hue.Area, private val clientKey: String?) {
-        val names = hue.channelNames(area)
-        val capable: Map<String, String> = runCatching { hue.gradientLights(area) }.getOrDefault(emptyMap())
+        val names = runCatching { hue.channelNames(area) }.getOrDefault(emptyMap())
+        private val allIds = actualStreamChannels(area.channels)
+        private val candidateGradients = runCatching { hue.gradientLights(area) }.getOrDefault(emptyMap())
+        private val preciseIds = if (candidateGradients.isEmpty()) emptyMap() else runCatching {
+            preciseRestChannels(area.channels, names, candidateGradients, hue.get("light"), hue.get("entertainment"))
+        }.getOrDefault(emptyMap())
+        val capable = candidateGradients.filterKeys { it in preciseIds }
             .also { hasGradient = it.isNotEmpty() }
         val gradients: Map<String, GradientDriver> = restLights(capable).mapValues { GradientDriver(hue, it.value) }
         fun outdated() = restLights(capable).keys != gradients.keys
-        val streamIds: Set<Int> = names.filter { it.value !in gradients }.keys
+        val streamIds: Set<Int> = allIds - gradients.keys.flatMap { preciseIds[it].orEmpty() }.toSet()
         private var stream: HueStream? = null
         private var snapshot: Hue.Snapshot? = null
         private val points = AtomicReference<Map<String, List<FloatArray>>>(emptyMap())
         private val alive = AtomicBoolean(true)
         private var restThread: Thread? = null
 
-        fun start() {
+        fun start(metrics: DiagnosticsCollector) {
             if (streamIds.isNotEmpty()) {
                 stream = HueStream(hue, area, requireNotNull(clientKey))
                 stream!!.start()
@@ -146,7 +166,11 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
                     val t0 = System.currentTimeMillis()
                     for ((n, d) in gradients) {
                         if (!alive.get()) break
-                        points.get()[n]?.let { if (runCatching { d.send(it, (REST_INTERVAL_MS + 50).toInt()) }.getOrDefault(false)) sent++ }
+                        points.get()[n]?.let {
+                            val result = runCatching { d.send(it, (REST_INTERVAL_MS + 50).toInt()) }.getOrDefault(GradientResult.FAILED)
+                            metrics.restResult(result, SystemClock.elapsedRealtime())
+                            if (result == GradientResult.SENT) sent++
+                        }
                     }
                     if (t0 - t > 5000) { restRate.set(sent * 1000f / (t0 - t) / gradients.size); sent = 0; t = t0 }
                     val wait = REST_INTERVAL_MS - (System.currentTimeMillis() - t0)
@@ -155,7 +179,12 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             }.apply { start() }
         }
 
-        fun sendStream(c: Map<Int, FloatArray>) { stream?.send(c.filterKeys { it in streamIds }) }
+        fun sendStream(c: Map<Int, FloatArray>): Map<Int, FloatArray>? {
+            val current = stream ?: return null
+            val sent = c.filterKeys { it in streamIds }
+            current.send(sent)
+            return sent
+        }
         fun sendPoints(p: Map<String, List<FloatArray>>) = points.set(p)
 
         fun stop() {
@@ -194,6 +223,7 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     }
 
     private fun streamSession(tv: JointSpace) {
+        diagnostics.set(DiagnosticSnapshot(selectedSource = prefs.syncProfile().source.name))
         val hue = Hue(prefs.bridgeIp!!, prefs.appKey)
         val clientKey = prefs.clientKey
         fun configured() = running.get() && screenOn.get() && prefs.ready && prefs.mode != "off" &&
@@ -215,7 +245,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             return Mapper(topo, area.channels, names, lights, prefs.tvWidthCm,
                 overrides = prefs.positionOverrides(area.id),
                 protectedNames = out.capable.keys + strips.map { it.name } + (localMetadata?.protectedNames ?: emptySet()),
-                positionMetadataKnown = positionMetadataKnown) to
+                positionMetadataKnown = positionMetadataKnown,
+                calibrations = prefs.lampCalibrations(area.id)) to
                 (Mapper(topo, pc, emptyMap(), org.json.JSONObject(), prefs.tvWidthCm) to pids)
         }
         var (mapper, pm) = mappers()
@@ -224,34 +255,51 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         val pointSmoother = Smoother()
         val expected = expectedZones(topo)
         require(expected.isNotEmpty()) { "Ambilight topology unavailable" }
-        val latest = AtomicReference<ColourFrame?>(null)
+        val latest = AtomicReference<SourcedColourFrame?>(null)
         val active = AtomicBoolean(true)
         val startAt = SystemClock.elapsedRealtime()
+        val metrics = DiagnosticsCollector(startAt)
+        diagnostics.set(DiagnosticSnapshot(selectedSource = prefs.syncProfile().source.name))
+        val publicationLock = Any()
+        fun publish(nowMs: Long): Unit = synchronized(publicationLock) {
+            if (active.get()) metrics.publish(nowMs)?.let { snapshot ->
+                diagnostics.set(snapshot)
+                fps.set(snapshot.receivedHz.toFloat())
+            }
+            Unit
+        }
 
         // reader: newest TV colours, at most 25 reads/s (only GETs – never write to the TV)
         val reader = Thread {
             var lastCheck = 0L
-            var useMeasuredUntil = 0L
+            val policy = FrameSourcePolicy()
             while (active.get()) {
                 val t0 = SystemClock.elapsedRealtime()
+                val source = prefs.syncProfile().source
+                metrics.selected(source)
                 try {
-                    // A valid black processed frame is real data. Only use measured
-                    // as a fallback for missing/invalid processed frames.
-                    var cols = if (t0 < useMeasuredUntil) null else runCatching {
-                        tv.readLayer("processed").takeIf { it.keys.containsAll(expected) }
-                    }.getOrNull()
-                    if (!active.get()) break
-                    if (cols == null) {
-                        if (t0 >= useMeasuredUntil) useMeasuredUntil = t0 + 3000
-                        cols = tv.readLayer("measured").takeIf { it.keys.containsAll(expected) }
+                    val result = policy.read(source, t0) { requested ->
+                        if (!active.get() || prefs.syncProfile().source != source) null
+                        else runCatching {
+                            tv.readLayer(requested.name.lowercase()).takeIf { it.keys.containsAll(expected) }
+                        }.getOrNull().also { if (it == null) metrics.readFailed(SystemClock.elapsedRealtime()) }
                     }
                     if (!active.get()) break
-                    if (cols != null) latest.set(ColourFrame(cols, SystemClock.elapsedRealtime()))
+                    val readAt = SystemClock.elapsedRealtime()
+                    if (result != null && prefs.syncProfile().source == source) {
+                        val (effective, cols) = result
+                        val value = SourcedColourFrame(source, effective, ColourFrame(cols, readAt))
+                        latest.set(value)
+                        metrics.read(value, readAt - t0)
+                    }
+                    publish(readAt)
                     if (prefs.mode == "ambilight" && t0 - lastCheck > 1500) {
                         lastCheck = t0
-                        if (!ambilightOn(tv)) active.set(false)
+                        if (!canContinueAmbilight(ambilightState(tv))) active.set(false)
                     }
                 } catch (_: Exception) {
+                    metrics.readFailed(SystemClock.elapsedRealtime())
+                    publish(SystemClock.elapsedRealtime())
                     try { Thread.sleep(500) } catch (_: InterruptedException) {}
                 }
                 val wait = 40 - (SystemClock.elapsedRealtime() - t0)
@@ -260,38 +308,85 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         }.apply { start() }
 
         try {
-            while (configured() && active.get() && prefs.areaId == area.id && latest.get() == null) {
-                require(SystemClock.elapsedRealtime() - startAt < 7000) { "No valid Ambilight frame" }
+            while (configured() && active.get() && prefs.areaId == area.id &&
+                latest.get()?.let { it.selection == prefs.syncProfile().source && it.frame.isFresh(SystemClock.elapsedRealtime()) } != true) {
+                if (SystemClock.elapsedRealtime() - startAt >= 7000) {
+                    metrics.sourceUnavailable(SystemClock.elapsedRealtime())
+                    error("No valid Ambilight frame")
+                }
                 sleep(40)
             }
             if (!configured() || !active.get() || prefs.areaId != area.id) return
             Thread.interrupted()
-            out.start()
-            var frames = 0; var tStat = SystemClock.elapsedRealtime()
-            var lastFrame: ColourFrame? = null
+            out.start(metrics)
+            var lastSelection: FrameSource? = null
+            var lastEffective: FrameSource? = null
+            var sourceChangedAt = SystemClock.elapsedRealtime()
+            var nextSendAt = sourceChangedAt
             while (configured() && active.get() && prefs.areaId == area.id) {
                 val t0 = SystemClock.elapsedRealtime()
+                if (t0 < nextSendAt) {
+                    sleep(nextSendAt - t0)
+                    continue
+                }
+                nextSendAt = t0 + 40
                 if (configChanged) {
                     configChanged = false
                     if (prefs.areaId != area.id || out.outdated()) break
                     val m = mappers(); mapper = m.first; pm = m.second
                 }
                 Thread.interrupted() // clear interrupts from pref changes
-                val frame = latest.get()
-                require(frame != null && frame.isFresh(SystemClock.elapsedRealtime())) { "Ambilight frame stale" }
+                // One immutable profile for the entire output frame.
+                val profile = prefs.syncProfile()
+                metrics.selected(profile.source)
+                if (profile.source != lastSelection) {
+                    lastSelection = profile.source
+                    lastEffective = null
+                    sourceChangedAt = t0
+                    smoother.reset()
+                    pointSmoother.reset()
+                    out.sendPoints(emptyMap())
+                }
+                val sourced = latest.get()
+                if (sourced == null || sourced.selection != profile.source) {
+                    if (t0 - sourceChangedAt > 2000) {
+                        metrics.sourceUnavailable(t0)
+                        error("Ambilight source unavailable")
+                    }
+                    publish(t0)
+                    sleep(40)
+                    continue
+                }
+                val frame = sourced.frame
+                if (!frame.isFresh(SystemClock.elapsedRealtime())) {
+                    metrics.sourceStale(SystemClock.elapsedRealtime())
+                    error("Ambilight frame stale")
+                }
+                if (sourced.effective != lastEffective) {
+                    lastEffective = sourced.effective
+                    smoother.reset()
+                    pointSmoother.reset()
+                }
                 val cols = frame.colours
-                if (frame !== lastFrame) { frames++; lastFrame = frame }
                 status.set(Status.SYNCING)
                 lastError.set("")
-                out.sendStream(smoother.step(mapper.map(cols), prefs.smoothingMs, prefs.brightness, prefs.saturation))
+                val mapped = mapper.map(cols)
+                val tuned = smoother.step(mapped, profile.smoothingMs, profile.brightness, profile.saturation,
+                    calibrations = mapper.calibrations)
+                try {
+                    out.sendStream(tuned)?.let { sent -> metrics.sendSucceeded(mapped.filterKeys { it in sent }, sent) }
+                } catch (e: Exception) {
+                    metrics.sendFailed(SystemClock.elapsedRealtime())
+                    throw e
+                }
                 if (out.gradients.isNotEmpty()) {
-                    val pc = pointSmoother.step(pm.first.map(cols), prefs.smoothingMs, prefs.brightness, prefs.saturation)
+                    val pc = pointSmoother.step(pm.first.map(cols), profile.smoothingMs, profile.brightness, profile.saturation)
                     val byLight = HashMap<String, Array<FloatArray>>()
                     for ((id, c) in pc) { val (n, i) = pm.second[id] ?: continue; byLight.getOrPut(n) { Array(5) { FloatArray(3) } }[i] = c }
                     val rev = prefs.lights
                     out.sendPoints(byLight.mapValues { (n, v) -> if (rev.optJSONObject(n)?.optBoolean("reverse") == true) v.reversed() else v.toList() })
                 }
-                if (t0 - tStat > 5000) { fps.set(frames * 1000f / (t0 - tStat)); frames = 0; tStat = t0 }
+                publish(SystemClock.elapsedRealtime())
                 val wait = 40 - (SystemClock.elapsedRealtime() - t0)
                 if (wait > 0) try { Thread.sleep(wait) } catch (_: InterruptedException) {}
             }
@@ -299,7 +394,10 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             active.set(false)
             reader.interrupt()
             out.stop()
-            fps.set(0f); restRate.set(0f)
+            synchronized(publicationLock) {
+                fps.set(0f); restRate.set(0f)
+                diagnostics.set(metrics.finish())
+            }
             status.set(Status.IDLE)
         }
     }
@@ -313,6 +411,7 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         val status = AtomicReference(Status.IDLE)
         val lastError = AtomicReference("")
         val fps = AtomicReference(0f)
+        internal val diagnostics = AtomicReference(DiagnosticSnapshot())
         /** REST updates per second per gradient strip */
         val restRate = AtomicReference(0f)
         /** Gradient REST updates: ~3/s per strip, low enough to leave the Zigbee network room for the stream. */

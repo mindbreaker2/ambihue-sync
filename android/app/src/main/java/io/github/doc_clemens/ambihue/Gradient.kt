@@ -11,11 +11,11 @@ import kotlin.math.pow
  * Slower (~5 updates/s) but finer; the bridge fades between updates.
  */
 class GradientDriver(private val hue: Hue, val lightId: String, val points: Int = 5) {
-    private var last: String? = null
+    private val cache = GradientPayloadCache()
 
     /** colours: r,g,b 0..1 per point, left to right */
-    /** @return true if a request was sent (unchanged colours are skipped) */
-    fun send(colours: List<FloatArray>, durationMs: Int = 200): Boolean {
+    /** Unchanged successful requests are skipped; rejected requests remain retryable. */
+    fun send(colours: List<FloatArray>, durationMs: Int = 200): GradientResult {
         val bri = colours.maxOf { max(it[0], max(it[1], it[2])) }
         val pts = JSONArray()
         for (c in colours) {
@@ -28,10 +28,13 @@ class GradientDriver(private val hue: Hue, val lightId: String, val points: Int 
             .put("gradient", JSONObject().put("points", pts).put("mode", "interpolated_palette"))
             .put("dynamics", JSONObject().put("duration", durationMs))
         val s = body.toString()
-        if (s == last) return false
-        last = s
-        val r = hue.put("light/$lightId", body)
-        return r.code in 200..299
+        return cache.attempt(s) {
+            val ack = hue.put("light/$lightId", body).clipData()
+            (0 until ack.length()).any {
+                val item = ack.optJSONObject(it)
+                item != null && item.optString("rid") == lightId && item.optString("rtype") == "light"
+            }
+        }
     }
 
     companion object {

@@ -156,7 +156,7 @@ class JointSpace(var host: String, var user: String? = null, var pass: String? =
             debug("style active=$active (http ${r.code})")
             if (active > 0) return active != off
         }
-        val style = get("ambilight/currentconfiguration").json()?.optString("styleName") ?: return null
+        val style = get("ambilight/currentconfiguration").json()?.optString("styleName")?.takeIf { it.isNotBlank() } ?: return null
         return !style.equals("OFF", true)
     }
 
