@@ -1,0 +1,50 @@
+name: Exact 0.8.3 HomeKit emulator baseline
+on:
+  push:
+    branches: ['qa/homekit-083-baseline']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate host harness
+        working-directory: android/tests/legacy-runtime
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_smoke_host.py
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Download exact release without credentials
+        run: |
+          set -euo pipefail
+          curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 \
+            -o /tmp/AmbiHueSync.apk \
+            'https://github.com/mindbreaker2/ambihue-sync/releases/download/tv-0.8.3-homekit/AmbiHueSync-0.8.3-homekit.apk'
+          test "$(wc -c </tmp/AmbiHueSync.apk)" -eq 5573885
+          echo '0bcae394aa6dc1f37c2a6354f3049b86c42a3efcd2d00b07ce910f139714e38b  /tmp/AmbiHueSync.apk' | sha256sum --check
+      - name: Require Linux KVM
+        run: |
+          test -c /dev/kvm || { echo "No KVM; runtime tests not executed"; exit 1; }
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Provision dedicated API 34 Android TV x86 emulator
+        run: |
+          set -euo pipefail
+          IMAGE='system-images;android-34;android-tv;x86'
+          sdkmanager --install 'emulator' "$IMAGE"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          echo no | avdmanager create avd --force --name ambihue-legacy --package "$IMAGE"
+          "$ANDROID_HOME/emulator/emulator" -avd ambihue-legacy -port 5556 -accel on -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim > /tmp/ambihue-emulator.log 2>&1 &
+          timeout 90 adb -s emulator-5556 wait-for-device
+          timeout 240 bash -c 'until [ "$(adb -s emulator-5556 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          adb -s emulator-5556 shell input keyevent KEYCODE_WAKEUP
+      - name: Run exact published APK baseline only
+        run: python3 android/tests/legacy-runtime/smoke.py --serial emulator-5556 --apk /tmp/AmbiHueSync.apk
+      - name: Shut down dedicated emulator
+        if: always()
+        run: adb -s emulator-5556 emu kill || true

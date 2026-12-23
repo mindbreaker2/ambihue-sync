@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Read-only baseline checks of exact historical APK on dedicated Android TV."""
+import argparse, hashlib, http.client, ipaddress, json, pathlib, re, subprocess, time, urllib.error, urllib.request, xml.etree.ElementTree as ET
+PACKAGE="io.github.doc_clemens.ambihue"
+MAIN=PACKAGE+"/.MainActivity"
+VERSION="0.8.3-homekit"
+SHA256="0bcae394aa6dc1f37c2a6354f3049b86c42a3efcd2d00b07ce910f139714e38b"
+DEVICE_XML="/data/local/tmp/ambihue-legacy-smoke.xml"
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*a,**kw): return None
+def check(ok,label):
+    if not ok: raise AssertionError(label)
+    print("PASS:",label,flush=True)
+def retry(f,label,timeout=45):
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline:
+        try:
+            v=f()
+            if v:return v
+        except (OSError,ValueError,RuntimeError,ET.ParseError,subprocess.TimeoutExpired,http.client.HTTPException):pass
+        time.sleep(1)
+    raise AssertionError(label)
+def digest(path):
+    h=hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda:f.read(1024*1024),b""):h.update(chunk)
+    return h.hexdigest()
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--serial",required=True)
+    parser.add_argument("--apk",required=True,type=pathlib.Path)
+    args=parser.parse_args()
+    check(digest(args.apk)==SHA256,"exact public historical APK SHA-256")
+    if not re.fullmatch(r"emulator-[0-9]+",args.serial):raise RuntimeError("Only dedicated emulator")
+    def adb(*cmd,timeout=30):
+        p=subprocess.run(["adb","-s",args.serial,*cmd],capture_output=True,timeout=timeout)
+        if p.returncode:raise RuntimeError("ADB operation failed: "+cmd[0])
+        return p.stdout.decode(errors="replace").strip()
+    def shell(*cmd):return adb("shell",*cmd)
+    check(shell("getprop","ro.kernel.qemu")=="1","dedicated emulator")
+    check(any(x in shell("getprop","ro.build.characteristics").split(",") for x in ("tv","television")),"Android TV image")
+    check(shell("getprop","ro.build.version.sdk")=="34","Android API 34")
+    check(shell("getprop","ro.product.cpu.abi")=="x86","official x86 image")
+    check(shell("getprop","sys.boot_completed")=="1","Android boot complete")
+    check(f"package:{PACKAGE}" not in shell("pm","list","packages",PACKAGE).splitlines(),"clean emulator install target")
+    installed=False;port=None
+    def get(path):
+        op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+        # GET only, exact local forwarded port; no credentials or real network.
+        assert path in ("/","/api/state")
+        try:
+            with op.open(f"http://127.0.0.1:{port}"+path,timeout=4) as resp:return resp.status,resp.read(262144)
+        except urllib.error.HTTPError as e:return e.code,e.read(262144)
+    def state():
+        code,raw=get("/api/state")
+        if code!=200:raise RuntimeError("local state unavailable")
+        v=json.loads(raw)
+        if v.get("ok") is not True:raise RuntimeError("local state unavailable")
+        return v
+    def launch():
+        out=shell("am","start","-W","-n",MAIN)
+        check("Status: ok" in out,"native main activity launched")
+    def foreground():
+        out=shell("dumpsys","activity","activities")
+        return any(PACKAGE in ln and "MainActivity" in ln and ("mResumedActivity" in ln or "topResumedActivity" in ln) for ln in out.splitlines())
+    def dashboard():
+        shell("uiautomator","dump",DEVICE_XML)
+        try:root=ET.fromstring(shell("cat",DEVICE_XML))
+        finally:shell("rm","-f",DEVICE_XML)
+        nodes=list(root.iter("node"))
+        labels=[n.attrib.get(k,"") for n in nodes for k in ("text","content-desc")]
+        # PIN is private emulator data and never printed or retained as an artifact.
+        setup=any(s in ("Welcome","Willkommen","Bienvenue") for s in labels)
+        pin=any(re.search(r"(?:HomeKit|Maison) · Code [0-9]{3}-[0-9]{2}-[0-9]{3}",s) for s in labels)
+        started=any(re.fullmatch(r"(?:HomeKit|Maison) · Code [0-9]{3}-[0-9]{2}-[0-9]{3}",s) for s in labels)
+        qr=any(n.attrib.get("class")=="android.widget.ImageView" for n in nodes) or any("QR" in s for s in labels)
+        return setup,pin,started,qr
+    def listener():
+        # Legacy HAP binds a non-loopback emulator IP; adb forward to loopback
+        # can falsely report failure. Inspect actual device listener instead.
+        try:
+            out=shell("ss","-ltn")
+            if any(len(ln.split())>=5 and ln.split()[0]=="LISTEN" and ln.split()[3].endswith(":51827") for ln in out.splitlines()):return True
+        except RuntimeError:pass
+        # Fallback if Android denies socket list access. Only the emulator's
+        # own RFC1918 addresses, only a TCP connect on exact HAP port.
+        try:
+            out=shell("ip","-4","-o","addr","show","scope","global")
+            for candidate in re.findall(r"\binet ([0-9.]+)/[0-9]+",out):
+                ip=ipaddress.IPv4Address(candidate)
+                if ip not in ipaddress.IPv4Network("10.0.2.0/24"):continue
+                try:shell("toybox","nc","-z","-w","2",str(ip),"51827");return True
+                except RuntimeError:pass
+        except (RuntimeError,ValueError):pass
+        return False
+    try:
+        # Only disposable hosted emulator global settings are changed.
+        for key in ("window_animation_scale","transition_animation_scale","animator_duration_scale"):shell("settings","put","global",key,"0")
+        check("Success" in adb("install",str(args.apk),timeout=120),"exact release APK installed")
+        installed=True
+        port=int(adb("forward","tcp:0","tcp:8099"))
+        launch()
+        retry(foreground,"native dashboard foreground")
+        retry(lambda:get("/")[0]==200,"web settings service started")
+        code,body=get("/")
+        check(code==200 and b"AmbiHue Sync" in body and b'api("settings"' in body and b"Welcome" in body,"historical QR/phone configuration page served")
+        before=retry(state,"state endpoint available")
+        check(before.get("version")==VERSION,"installed API version matches historical APK")
+        check(before.get("ready") is False and before.get("huePaired") is False and before.get("tvPaired") is False,"fresh test profile unpaired")
+        print("KNOWN SECURITY DEFECT: historical /api/state returns 200 without authentication; emulator only",flush=True)
+        retry(lambda:all((lambda d:(d[0],d[1],d[3]))(dashboard())),"actual native welcome / QR image / HomeKit PIN label")
+        check(True,"actual native welcome / QR image / HomeKit PIN label (redacted)")
+        retry(lambda:dashboard()[2],"HomeKit label still waiting (startup not verified)",60)
+        check(True,"HomeKit dashboard reports started (not pairing proof)")
+        # If shell lacks socket visibility, do not claim independent HAP verification.
+        retry(listener,"HAP TCP listener 51827 not observed; startup verification failed",45)
+        check(True,"HAP TCP listener observed on emulator (not mDNS/pairing proof)")
+        shell("am","force-stop",PACKAGE)
+        def stopped():
+            try:get("/");return False
+            except (OSError,ValueError,http.client.HTTPException):return True
+        retry(stopped,"web listener did not close on force-stop")
+        check(True,"web listener closed on emulator force-stop")
+        launch()
+        retry(lambda:get("/")[0]==200,"web listener did not restart")
+        retry(lambda:dashboard()[2],"HomeKit startup not observed after restart",60)
+        retry(listener,"HAP listener not observed after restart")
+        check(state().get("version")==VERSION,"same baseline survived process restart")
+        check(True,"HomeKit indicator and HAP listener recovered on emulator")
+    finally:
+        if port:adb("forward","--remove",f"tcp:{port}")
+        if installed:shell("am","force-stop",PACKAGE);adb("uninstall",PACKAGE)
+        shell("rm","-f",DEVICE_XML)
+    print("LEGACY APK EMULATOR BASELINE PASSED; NOT PHYSICAL SYNC OR HOMEKIT PAIRING",flush=True)
+if __name__=="__main__":
+    try:main()
+    except Exception as e:
+        print("FAIL:",str(e) if isinstance(e,AssertionError) else type(e).__name__,flush=True)
+        raise SystemExit(1) from None
