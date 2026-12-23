@@ -92,6 +92,30 @@ details[open] summary:after{transform:rotate(90deg)}
 .kv b{font-variant-numeric:tabular-nums}
 .mini{width:auto;margin:0;padding:8px 14px;font-size:15px}
 footer{margin-top:28px;text-align:center;font-size:13px;color:var(--muted)}
+
+/* TV mode uses the same controls/API, with ten-foot contrast, spacing and focus. */
+html.tv { --bg:#131521; --card:#252839; --text:#f4f4fa; --muted:#c0c5d6; --field:#363b50; --line:#42485f; --accent:#627dff; --accent2:#99adff; color-scheme:dark; }
+.tv body { font-size:21px; }
+.tv main { max-width:1100px; padding:24px 48px 44px; }
+.tv h1{font-size:38px}.tv h2{font-size:27px}
+.tv .card{padding:20px;border:1px solid var(--line);box-shadow:none}
+.tv .btn,.tv .seg button,.tv input,.tv select,.tv summary{font-size:20px;min-height:48px}
+.tv .btn{min-height:56px}.tv .row small,.tv .muted,.tv footer{color:var(--muted)}
+.tv .screen{animation:none}
+.tv :focus-visible,.tv :focus{outline:3px solid #fff;outline-offset:3px}
+.tv .seg button.on{background:#4658ad;color:#fff}
+.tv .rangehint{font-size:16px;color:var(--muted)}
+.room-map{position:relative;min-height:260px;aspect-ratio:16/9;max-width:620px;margin:12px auto;background:#161929;border:1px solid #596078;border-radius:14px;overflow:hidden}
+.room-map .tv-screen{position:absolute;inset:23% 22%;border:3px solid #aeb8e6;border-radius:9px;display:grid;place-items:center;color:#e3e7fb;font-weight:700}
+.room-map i{position:absolute;border-radius:50%;width:14px;height:14px;background:#a0a9c5;transform:translate(-50%,-50%);border:2px solid #171927}
+.room-map i.selected{width:24px;height:24px;background:#ffd569;border:3px solid #fff;z-index:1}
+.position-grid{display:grid;grid-template-columns:1fr;gap:14px}
+.tv .position-grid{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+.position-grid .card{margin:0}
+.tv .settings-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}.tv .settings-columns h2{margin-top:20px}.tv .inline-actions{display:flex;gap:8px}.tv .inline-actions .btn{flex:1}
+.tv .positions-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tv .positions-list .choice{margin:0}
+.rangehint{font-size:14px;color:var(--muted)}
+@media(max-width:600px){.room-map{min-height:190px}}
 </style>
 </head>
 <body>
@@ -99,14 +123,167 @@ footer{margin-top:28px;text-align:center;font-size:13px;color:var(--muted)}
 <script>
 (() => {
 const de = (navigator.language || "en").toLowerCase().startsWith("de");
-const T = (d, e) => de ? d : e;
+const fr = (navigator.language || "").toLowerCase().startsWith("fr");
+const translations = {
+  "Local configuration unavailable": "Configuration locale indisponible",
+  "Stop any other AmbiHue app and reopen TV settings.": "Arrêtez l’autre application AmbiHue et rouvrez les réglages.",
+  "Please scan the QR code": "Scannez le QR code",
+  "Open the “AmbiHue Sync” app on your TV and scan the QR code with your phone’s camera.": "Ouvrez AmbiHue Sync sur le téléviseur et scannez son QR code avec votre téléphone.",
+  "Open the <b>Philips Hue app</b> on your phone.": "Ouvrez l’<b>application Philips Hue</b> sur votre téléphone.",
+  "Tap <b>Settings</b> at the bottom, then <b>Entertainment areas</b>.": "Appuyez sur <b>Paramètres</b> puis <b>Zones de divertissement</b>.",
+  "Tap <b>+</b> (create area) and choose <b>TV</b> as the type.": "Appuyez sur <b>+</b> (créer une zone) et choisissez <b>TV</b>.",
+  "Select the lights around the TV – e.g. light strip, Play bars, floor lamps.": "Sélectionnez les lampes autour de la TV : ruban, barres Play, lampadaires.",
+  "Place the lights on the room map where they really are: left/right of the TV, in front or behind, high or low.": "Placez les lampes dans le plan de la pièce selon leur position réelle.",
+  "Tap <b>Done</b>. Then come back here and tap <b>Refresh</b>.": "Appuyez sur <b>Terminer</b>. Revenez ici et choisissez <b>Actualiser</b>.",
+  "Important: a <b>room</b> or <b>zone</b> is not enough – it has to be an <b>entertainment area</b>.": "Important : une simple pièce ou zone ne suffit pas. Créez une <b>zone de divertissement</b>.",
+  "How to create an entertainment area": "Créer une zone de divertissement",
+  "The lights don’t react": "Les lampes ne réagissent pas",
+  "Check that Ambilight is switched on (sync mode “While Ambilight is on”). Only one app at a time can drive an entertainment area – close e.g. Hue Sync on your computer.": "Vérifiez qu’Ambilight est actif. Une seule application peut contrôler une zone de divertissement : arrêtez les autres applications de synchronisation.",
+  "What happens when Ambilight turns off?": "Quand Ambilight s’éteint",
+  "The lights return to the previous Hue scene or state. From then on you control them in the Hue app as usual.": "Les lampes reprennent leur scène ou leur état précédent. Vous pouvez les contrôler dans Hue normalement.",
+  "Colours don’t match the picture": "Les couleurs ne correspondent pas à l’image",
+  "Place the lights more precisely in the Hue app (entertainment area → position lights). The app detects the length of a Hue gradient light strip by itself and centres it under the TV.": "Ajustez les positions des lampes dans AmbiHue ou Hue. Le ruban gradient Hue reste centré automatiquement sous la TV.",
+  "Welcome": "Bienvenue",
+  "Your Philips Hue lights follow your TV’s Ambilight – as soon as you switch Ambilight on. Switch it off and the Hue app takes over again.": "Vos lampes Philips Hue suivent l’Ambilight de votre TV. Éteignez Ambilight pour rendre le contrôle à Hue.",
+  "Connect the Hue Bridge": "Connecter le pont Hue",
+  "Choose an entertainment area": "Choisir une zone de divertissement",
+  "Pair the TV": "Associer le téléviseur",
+  "Check the TV size and test": "Vérifier la taille de l’écran et tester",
+  "Takes about 3 minutes. You’ll need access to the Hue Bridge and the remote.": "Environ 3 minutes. Il vous faut le pont Hue et la télécommande.",
+  "Get started": "Commencer",
+  "Step 1 of 5": "Étape 1 sur 5",
+  "Find the Hue Bridge": "Rechercher le pont Hue",
+  "Searching your network …": "Recherche sur le réseau…",
+  "No bridge found. Enter its IP address (Hue app → Settings → Bridges).": "Aucun pont détecté. Saisissez son adresse IP (Hue → Paramètres → Ponts).",
+  "Continue": "Continuer",
+  "Bridge found": "Pont détecté",
+  "Now press the round button<br>on top of the Hue Bridge": "Appuyez sur le bouton rond<br>du pont Hue",
+  "Try again": "Réessayer",
+  "Step 2 of 5": "Étape 2 sur 5",
+  "Entertainment area": "Zone de divertissement",
+  "Choose the area with the lights around your TV. You create it in the Hue app.": "Choisissez la zone contenant les lampes autour de votre TV. Créez-la dans Hue.",
+  "How to create an area": "Créer une zone",
+  "Refresh": "Actualiser",
+  "No entertainment area yet. Create one in the Hue app:": "Aucune zone disponible. Créez-en une dans Hue :",
+  "channels": "canaux",
+  "Step 3 of 5": "Étape 3 sur 5",
+  "So the app may read the Ambilight colours, the TV will show a 4-digit code.": "Pour autoriser l’application à lire les couleurs Ambilight, la TV affichera un code à quatre chiffres.",
+  "Show code on the TV": "Afficher le code sur la TV",
+  "The TV did not respond.": "Le téléviseur ne répond pas.",
+  "Enter the code shown on the TV": "Saisir le code affiché sur la TV",
+  "Pair": "Associer",
+  "Show a new code": "Afficher un nouveau code",
+  "wrong": "Incorrect",
+  "Step 5 of 5": "Étape 5 sur 5",
+  "Try it out": "Tester la synchronisation",
+  "Now switch Ambilight on with the remote. Your lights should join in within 2 seconds.": "Activez Ambilight avec la télécommande. Les lampes devraient réagir dans les deux secondes.",
+  "Done": "Terminer",
+  "With Ambilight": "Avec Ambilight",
+  "Always": "Toujours",
+  "Off": "Désactivé",
+  "Settings": "Réglages",
+  "“With Ambilight”: Hue follows the TV only while Ambilight is on.": "« Avec Ambilight » : Hue suit la TV uniquement quand Ambilight est actif.",
+  "Light strip": "Ruban lumineux",
+  "Fast": "Rapide",
+  "Precise": "Précis",
+  "<b>Fast</b>: quick response, fewer colour segments (3, Hue entertainment stream). <b>Precise</b>: more accurate colours (5 colour points), slower; may also delay your other lights.": "<b>Rapide</b> : réponse rapide, trois segments via Hue Entertainment. <b>Précis</b> : cinq points de couleur, plus lent, peut aussi retarder les autres lampes.",
+  "Brightness": "Luminosité",
+  "Saturation": "Saturation",
+  "Smoothing": "Lissage",
+  "Area & lights": "Zone et lampes",
+  "Change": "Modifier",
+  "TV": "TV",
+  "Adjust": "Ajuster",
+  "Light positions": "Position des lampes",
+  "Local mapping overrides": "Positions locales",
+  "Edit": "Modifier",
+  "Help": "Aide",
+  "Connections": "Connexions",
+  "Re-pair": "Réassocier",
+  "paired": "Associé",
+  "Reset everything": "Tout réinitialiser",
+  "Unofficial project – not affiliated with Philips, TP Vision or Signify.": "Projet non officiel, sans affiliation à Philips, TP Vision ou Signify.",
+  "Pair the Hue Bridge again?": "Réassocier le pont Hue ?",
+  "Pair the TV again?": "Réassocier le téléviseur ?",
+  "Remove all pairings and set up again?": "Supprimer toutes les associations et recommencer ?",
+  "Turned off": "Désactivé",
+  "Hue is not controlled by the TV.": "La TV ne contrôle pas les lampes Hue.",
+  "Active – Hue follows Ambilight": "Actif : Hue suit Ambilight",
+  ".": ",",
+  "updates/s (5 colour points)": "mises à jour/s (5 points)",
+  "updates/s": "mises à jour/s",
+  "Waiting for Ambilight": "En attente d’Ambilight",
+  "Switch Ambilight on with the remote.": "Activez Ambilight avec la télécommande.",
+  "Problem": "Problème",
+  "Ready": "Prêt",
+  "Waiting for the TV …": "En attente de la TV…",
+  "Step 4 of 5": "Étape 4 sur 5",
+  "That's all the app needs. Which lights take part and where they are comes from your entertainment area in the Hue app.": "La zone de divertissement Hue définit les lampes disponibles et leurs positions.",
+  "Screen size": "Taille de l’écran",
+  "detected": "détectée",
+  "please enter": "à saisir",
+  "Unavailable": "Indisponible",
+  "Retry": "Réessayer",
+  "Back": "Retour",
+  "Adjust the mapping in this app. Your Hue entertainment area is unchanged.": "Ajustez les positions dans cette application. La zone Hue n’est pas modifiée.",
+  "No lights": "Aucune lampe",
+  "Light map": "Plan des lampes",
+  "Left / right · bottom / top": "Gauche / droite · bas / haut",
+  "Hue position": "Position Hue",
+  "Left / right": "Gauche / droite",
+  "Bottom / top": "Bas / haut",
+  "Depth is not used by the colour mapper.": "La profondeur n’est pas utilisée pour calculer les couleurs.",
+  "Save position": "Enregistrer la position",
+  "Restore Hue position": "Rétablir la position Hue",
+  "This light uses multiple channels or special geometry; its Hue position is retained.": "Cette lampe utilise plusieurs canaux ou une géométrie particulière. Sa position Hue est conservée.",
+  "Back to settings": "Retour aux réglages",
+  "TV not reachable": "Téléviseur inaccessible",
+  "Is your phone on the same Wi-Fi?": "Votre téléphone est-il sur le même Wi-Fi ?",
+  "Close settings": "Fermer les réglages",
+  "Discard unsaved position changes?": "Abandonner les modifications de position non enregistrées ?",
+  "Saved": "Enregistré",
+  "Unable to apply setting": "Impossible d’enregistrer le réglage",
+  "Select an area": "Sélectionner une zone",
+  "Enter a screen size from 20 to 120 inches.": "Saisissez une taille d’écran entre 20 et 120 pouces.",
+  "Left": "Gauche", "Centre": "Centre", "Right": "Droite", "Top": "Haut", "Bottom": "Bas",
+  "Position saved": "Position enregistrée", "Hue position restored": "Position Hue rétablie",
+  "Fine-tune with the directional controls.": "Ajustez précisément avec les flèches.",
+  "Synchronization": "Synchronisation",
+  "Colour and motion": "Couleur et mouvement",
+  "Return": "Retour", "Response presets": "Profils de réactivité", "Cinema": "Film", "Game": "Jeu", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.": "Ces profils modifient seulement le lissage. La cadence réelle dépend de la TV et du pont Hue."
+};
+const T = (d, e) => de ? d : fr ? (translations[e] ?? e) : e;
 const $app = document.getElementById("app");
 const q = new URLSearchParams(location.search);
-if (q.get("t")) { localStorage.setItem("ambihue-token", q.get("t")); history.replaceState(null, "", "/"); }
+const tvMode = q.get("tv") === "1";
+if (tvMode) document.documentElement.classList.add("tv");
+if (q.get("t")) { localStorage.setItem("ambihue-token", q.get("t")); history.replaceState(null, "", tvMode ? "/?tv=1" : "/"); }
 const token = localStorage.getItem("ambihue-token");
 let S = {};               // state from the TV
 let step = null;          // current wizard step or "settings"
 let timers = [];
+let positionDirty = false;
+let positionSaving = false;
+let fromSettings = false;
+let renderId = 0;
+const settingDirty = new Set();
+function confirmDiscard() {
+  return !positionDirty || confirm(T("Nicht gespeicherte Änderungen verwerfen?", "Discard unsaved position changes?"));
+}
+function backInApp() {
+  if(step==="positions") {
+    if(positionSaving)return true;
+    if(confirmDiscard()){positionDirty=false;go("settings")}
+    return true;
+  }
+  if(step==="adjust-tv") { go("settings"); return true; }
+  if(fromSettings && STEPS.includes(step)) { fromSettings=false; go("settings"); return true; }
+  const i=STEPS.indexOf(step);
+  if (i>0) { go(STEPS[i-1]); return true; }
+  if (step === "settings" || step === "welcome") return false;
+  return false;
+}
+window.ambihueBack = backInApp;
 
 const STEPS = ["welcome", "bridge", "area", "tv", "lights", "test"];
 
@@ -122,7 +299,48 @@ async function api(path, body) {
 const refresh = async () => (S = await api("state"));
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function clearTimers() { timers.forEach(clearInterval); timers = []; }
-function render(html) { clearTimers(); $app.innerHTML = `<div class="screen">${html}</div>`; window.scrollTo(0, 0); }
+function render(html) {
+  clearTimers(); renderId++;
+  const back = !["settings","welcome"].includes(step) && step!== "positions" ? `<button class="btn mini ghost" id="appBack">‹ ${T("Zurück","Back")}</button>` : "";
+  $app.innerHTML = `<div class="screen">${back}${html}</div>`;
+  on("appBack", "click", backInApp);
+  window.scrollTo(0, 0); if(tvMode) requestAnimationFrame(ensureFocus);
+}
+function focusables() {
+  return [...$app.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), summary')]
+    .filter(el => el.getClientRects().length && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0);
+}
+function ensureFocus() {
+  if (!tvMode || focusables().includes(document.activeElement)) return;
+  focusables()[0]?.focus({preventScroll:true});
+}
+if (tvMode) {
+  // Native WebView sends arrow/enter keys from the TV remote. Range and text
+  // editing retain browser semantics horizontally; up/down move to other controls.
+  document.addEventListener("keydown", event => {
+    const key=event.key, el=document.activeElement, all=focusables();
+    if (!all.length || !["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(key)) return;
+    if ((el?.tagName==="INPUT" || el?.tagName==="SELECT") && ["ArrowLeft","ArrowRight"].includes(key)) return;
+    if (el?.tagName==="SELECT" && ["ArrowUp","ArrowDown"].includes(key)) return;
+    if (!all.includes(el)) { event.preventDefault(); ensureFocus(); return; }
+    const a=el.getBoundingClientRect(), ax=(a.left+a.right)/2, ay=(a.top+a.bottom)/2;
+    const horizontal=key==="ArrowLeft"||key==="ArrowRight", sign=(key==="ArrowRight"||key==="ArrowDown")?1:-1;
+    let best=null, score=Infinity;
+    for(const c of all) {
+      if(c===el) continue;
+      const b=c.getBoundingClientRect(), dx=(b.left+b.right)/2-ax, dy=(b.top+b.bottom)/2-ay;
+      const along=(horizontal?dx:dy)*sign, across=Math.abs(horizontal?dy:dx);
+      if(along<6) continue;
+      const rank=along+across*2+Math.min(500, across*across/along);
+      if(rank<score){score=rank;best=c}
+    }
+    event.preventDefault();
+    if(best){best.focus({preventScroll:true});best.scrollIntoView({block:"nearest",inline:"nearest"})}
+    else if(!horizontal) window.scrollBy(0, sign*180);
+  });
+  const observer=new MutationObserver(() => requestAnimationFrame(ensureFocus));
+  observer.observe($app,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled","open"]});
+}
 function on(id, ev, fn) { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); }
 function progress(name) {
   const i = STEPS.indexOf(name);
@@ -131,6 +349,11 @@ function progress(name) {
 function go(name) { step = name; (screens[name] || screens.settings)(); }
 
 function noToken() {
+  if(tvMode) {
+    render(`<h1>${T("Lokaler Dienst nicht erreichbar", "Local configuration unavailable")}</h1>
+      <p>${T("Beende eine andere AmbiHue-App und versuche es erneut.", "Stop any other AmbiHue app and reopen TV settings.")}</p>`);
+    return;
+  }
   render(`<h1>${T("Bitte QR-Code scannen", "Please scan the QR code")}</h1>
   <p>${T("Öffne die App „AmbiHue Sync“ auf dem Fernseher und scanne den QR-Code mit der Kamera deines Handys.",
          "Open the “AmbiHue Sync” app on your TV and scan the QR code with your phone’s camera.")}</p>`);
@@ -187,7 +410,9 @@ const screens = {
     <h1>${T("Hue Bridge finden", "Find the Hue Bridge")}</h1>
     <p id="msg"><span class="spinner"></span>&nbsp; ${T("Suche im Netzwerk …", "Searching your network …")}</p>
     <div id="body"></div>`);
+    const epoch=renderId;
     let r = await api("hue/discover", {}).catch(() => ({}));
+    if(epoch!==renderId)return;
     const body = document.getElementById("body"), msg = document.getElementById("msg");
     if (!r.ip) {
       msg.textContent = T("Keine Bridge gefunden. Gib ihre IP-Adresse ein (steht in der Hue-App unter Einstellungen → Bridges).",
@@ -210,7 +435,7 @@ const screens = {
       <p class="center" id="cd"></p>`;
       let left = 60, busy = false;
       const tick = async () => {
-        document.getElementById("cd") && (document.getElementById("cd").textContent = T(`Warte auf Knopfdruck … ${left}s`, `Waiting for the button … ${left}s`));
+        document.getElementById("cd") && (document.getElementById("cd").textContent = fr ? `En attente du bouton… ${left}s` : T(`Warte auf Knopfdruck … ${left}s`, `Waiting for the button … ${left}s`));
         if (left-- <= 0) {
           clearTimers();
           body.innerHTML += `<button class="btn" id="again">${T("Nochmal versuchen", "Try again")}</button>`;
@@ -221,7 +446,7 @@ const screens = {
         busy = true;
         const p = await api("hue/pair", { ip }).catch(() => ({}));
         busy = false;
-        if (p.ok) { clearTimers(); await refresh(); go("area"); }
+        if (p.ok && body.isConnected) { clearTimers(); await refresh(); if(body.isConnected) go("area"); }
       };
       tick(); timers.push(setInterval(tick, 1000));
     }
@@ -239,13 +464,16 @@ const screens = {
     <button class="btn" id="next" disabled>${T("Weiter", "Continue")}</button>`);
     let chosen = S.areaId;
     on("reload", "click", load);
-    on("next", "click", async () => { await api("area", { id: chosen }); await refresh(); go(S.tvPaired ? "lights" : "tv"); });
+    on("next", "click", async () => { const result=await api("area", { id: chosen }); if(!result.ok){alert(result.error||T("Bereich wählen", "Select an area"));return} await refresh(); if(step==="area")go(S.tvPaired ? "lights" : "tv"); });
     load();
     async function load() {
       const list = document.getElementById("list");
       list.innerHTML = `<p><span class="spinner"></span></p>`;
       const r = await api("areas").catch(() => ({ areas: [] }));
+      if(!list.isConnected)return;
       const areas = r.areas || [];
+      if(!areas.some(a=>a.id===chosen))chosen=null;
+      document.getElementById("next").disabled = !chosen;
       if (!areas.length) {
         list.innerHTML = `<div class="note">${T("Noch kein Entertainment-Bereich vorhanden. Leg einen in der Hue-App an:", "No entertainment area yet. Create one in the Hue app:")}</div>`;
         document.getElementById("howto").open = true;
@@ -277,6 +505,7 @@ const screens = {
       const body = document.getElementById("body");
       body.innerHTML = `<p><span class="spinner"></span></p>`;
       const r = await api("tv/request", {}).catch(e => ({ error: e.message }));
+      if(!body.isConnected)return;
       if (!r.ok) {
         body.innerHTML = `<div class="note">${T("Der Fernseher antwortet nicht.", "The TV did not respond.")} <small>${esc(r.error)}</small></div>
           <button class="btn" id="req">${T("Nochmal", "Try again")}</button>`;
@@ -298,7 +527,8 @@ const screens = {
         const ok = document.getElementById("ok");
         if (ok.dataset.busy) return; ok.dataset.busy = "1"; ok.innerHTML = '<span class="spinner"></span>';
         const g = await api("tv/grant", { pin: pin.value }).catch(() => ({}));
-        if (g.ok) { await refresh(); go("lights"); }
+        if(!pin.isConnected)return;
+        if (g.ok) { await refresh(); if(pin.isConnected)go("lights"); }
         else { pin.value = ""; pin.placeholder = T("falsch", "wrong"); ok.disabled = true; delete ok.dataset.busy; ok.textContent = T("Koppeln", "Pair"); }
       });
     }
@@ -315,7 +545,8 @@ const screens = {
     <div class="card"><div class="status" id="st"><i></i><span>…</span></div><p id="sub" style="margin:8px 0 0;font-size:15px"></p></div>
     <button class="btn" id="done">${T("Fertig", "Done")}</button>`);
     const upd = async () => {
-      await refresh().catch(() => {});
+      const epoch=renderId; await refresh().catch(() => {});
+      if(epoch!==renderId || !window.document)return;
       const st = document.getElementById("st"), sub = document.getElementById("sub");
       if (!st) return;
       const [cls, txt, s2] = statusText();
@@ -326,13 +557,16 @@ const screens = {
   },
 
   settings() {
+    fromSettings=false;
     const modes = [["ambilight", T("Mit Ambilight", "With Ambilight")], ["always", T("Immer", "Always")], ["off", T("Aus", "Off")]];
     render(`
     <div class="eyebrow">AmbiHue Sync</div>
     <h1>${T("Einstellungen", "Settings")}</h1>
     <div class="card"><div class="status" id="st"><i></i><span>…</span></div><p id="sub" style="margin:8px 0 0;font-size:15px"></p></div>
 
-    <h2>Sync</h2>
+    <p id="settingFeedback" role="status" aria-live="polite"></p>
+    <div class="settings-columns"><section>
+    <h2>${T("Synchronisierung","Synchronization")}</h2>
     <div class="card">
       <div class="seg" id="mode">${modes.map(([v, l]) => `<button data-v="${v}" class="${S.mode === v ? "on" : ""}">${l}</button>`).join("")}</div>
       <p style="margin:10px 0 0;font-size:14px">${T("„Mit Ambilight“: Hue folgt dem Fernseher nur, solange Ambilight eingeschaltet ist.",
@@ -346,15 +580,26 @@ const screens = {
         "<b>Fast</b>: quick response, fewer colour segments (3, Hue entertainment stream). <b>Precise</b>: more accurate colours (5 colour points), slower; may also delay your other lights.")}</p>
     </div>`}
 
-    <h2>${T("Helligkeit", "Brightness")}</h2>
+    <h2>${T("Farbe und Bewegung", "Colour and motion")}</h2>
     <div class="card">
-      ${slider("brightness", T("Helligkeit", "Brightness"), 10, 100, 5, Math.round(S.brightness * 100), v => v + " %")}
+      ${slider("brightness", T("Helligkeit", "Brightness"), 5, 100, 5, Math.round(S.brightness * 100), v => v + " %")}
+      ${slider("saturation", T("Sättigung", "Saturation"), 0, 200, 5, Math.round(S.saturation * 100), v => v + " %")}
+      ${slider("smoothingMs", T("Glättung", "Smoothing"), 0, 3000, 10, S.smoothingMs, v => v + " ms")}
+      <p>${T("Reaktionsprofile", "Response presets")}</p>
+      <div class="seg" id="responsePreset">
+        <button data-ms="150">${T("Film", "Cinema")} · 150 ms</button>
+        <button data-ms="60">${T("Spiel", "Game")} · 60 ms</button>
+      </div>
+      <p class="rangehint">${T("Profile ändern nur die Glättung. Die tatsächliche Rate hängt von TV und Hue Bridge ab.", "Presets adjust smoothing only. Actual update rates depend on the TV and Hue Bridge.")}</p>
+      ${tvMode ? '<p class="rangehint">← / →</p>' : ''}
     </div>
 
+    </section><section>
     <h2>${T("Bereich & Lampen", "Area & lights")}</h2>
     <div class="card">
       <div class="row"><div class="grow">${T("Entertainment-Bereich", "Entertainment area")}<small>${esc(S.areaName || "–")}</small></div><button class="btn soft" style="width:auto;margin:0;padding:10px 14px" id="area">${T("Ändern", "Change")}</button></div>
       <div class="row"><div class="grow">${T("Fernseher", "TV")}<small>${Math.round(S.tvWidthCm / 2.214)}″</small></div><button class="btn soft" style="width:auto;margin:0;padding:10px 14px" id="lights">${T("Anpassen", "Adjust")}</button></div>
+      <div class="row"><div class="grow">${T("Lampenpositionen", "Light positions")}<small>${T("Lokale Anpassung", "Local mapping overrides")}</small></div><button class="btn soft" style="width:auto;margin:0;padding:10px 14px" id="positions">${T("Bearbeiten", "Edit")}</button></div>
     </div>
 
     <h2>${T("Hilfe", "Help")}</h2>
@@ -366,33 +611,38 @@ const screens = {
       <div class="row"><div class="grow">${T("Fernseher", "TV")}<small>${S.tvPaired ? T("gekoppelt", "paired") : "–"}</small></div><button class="btn ghost" style="width:auto;margin:0" id="retv">${T("Neu koppeln", "Re-pair")}</button></div>
     </div>
     <button class="btn danger" id="reset">${T("Alles zurücksetzen", "Reset everything")}</button>
-    <footer>AmbiHue Sync ${esc(S.version)}<br>${T("Inoffizielles Projekt – nicht mit Philips, TP Vision oder Signify verbunden.", "Unofficial project – not affiliated with Philips, TP Vision or Signify.")}</footer>`);
+    </section></div><footer>AmbiHue Sync ${esc(S.version)}<br>${T("Inoffizielles Projekt – nicht mit Philips, TP Vision oder Signify verbunden.", "Unofficial project – not affiliated with Philips, TP Vision or Signify.")}</footer>`);
 
-    document.querySelectorAll("#mode button").forEach(b => b.onclick = async () => {
-      document.querySelectorAll("#mode button").forEach(x => x.classList.toggle("on", x === b));
-      await api("settings", { mode: b.dataset.v });
-    });
-    document.querySelectorAll("#smode button").forEach(b => b.onclick = async () => {
-      document.querySelectorAll("#smode button").forEach(x => x.classList.toggle("on", x === b));
-      await api("settings", { stripMode: b.dataset.v });
+    for(const [id,key] of [["mode","mode"],["smode","stripMode"]]){
+      document.querySelectorAll("#"+id+" button").forEach(b=>b.onclick=async()=>{
+        await saveSetting(key,b.dataset.v);
+        updateControls();
+      });
+    }
+    document.querySelectorAll("#responsePreset button").forEach(b=>b.onclick=async()=>{
+      await saveSetting("smoothingMs",Number(b.dataset.ms));
+      updateControls();
     });
     bindSliders();
-    on("area", "click", () => go("area"));
+    on("area", "click", () => {fromSettings=true;go("area")});
     on("lights", "click", () => lightsForm(false));
-    on("rehue", "click", async () => { await api("reset", { what: "hue" }); await refresh(); go("bridge"); });
-    on("retv", "click", async () => { await api("reset", { what: "tv" }); await refresh(); go("tv"); });
+    on("positions", "click", () => positionsForm());
+    on("rehue", "click", async () => { if(!confirm(T("Hue-Verbindung neu einrichten?", "Pair the Hue Bridge again?")))return; await api("reset", { what: "hue" }); await refresh(); fromSettings=true;go("bridge"); });
+    on("retv", "click", async () => { if(!confirm(T("TV-Verbindung neu einrichten?", "Pair the TV again?")))return; await api("reset", { what: "tv" }); await refresh();fromSettings=true;go("tv"); });
     on("reset", "click", async () => {
       if (!confirm(T("Alle Kopplungen löschen und neu einrichten?", "Remove all pairings and set up again?"))) return;
       await api("reset", { what: "all" }); await refresh(); go("welcome");
     });
     const upd = async () => {
-      await refresh().catch(() => {});
+      const epoch=renderId; await refresh().catch(() => {});
+      if(epoch!==renderId || !window.document)return;
       const st = document.getElementById("st"), sub = document.getElementById("sub");
       if (!st) return;
       const [cls, txt, s2] = statusText();
       st.className = "status " + cls; st.querySelector("span").textContent = txt; sub.textContent = s2;
+      if(step==="settings")updateControls();
     };
-    upd(); timers.push(setInterval(upd, 2000));
+    updateControls(); upd(); timers.push(setInterval(upd, 2000));
   }
 };
 
@@ -411,19 +661,65 @@ function slider(key, label, min, max, stepv, val, fmt) {
   return `<div class="row" style="display:block"><div style="display:flex"><span class="grow">${label}</span><span class="muted" id="${key}-v">${fmt(val)}</span></div>
     <input type="range" id="${key}" min="${min}" max="${max}" step="${stepv}" value="${val}" data-fmt="${key === "smoothingMs" ? "ms" : "%"}"></div>`;
 }
+function feedback(message) {
+  const box=document.getElementById("settingFeedback"); if(box)box.textContent=message;
+}
+async function saveSetting(key, value) {
+  settingDirty.add(key);
+  try {
+    const result=await api("settings",{[key]:value});
+    if(!result.ok)throw Error(result.error||"");
+    await refresh();
+    feedback(T("Gespeichert","Saved"));
+    return true;
+  } catch(e) {
+    await refresh().catch(()=>{});
+    feedback(T("Einstellung konnte nicht gespeichert werden","Unable to apply setting")+(e.message?": "+e.message:""));
+    return false;
+  } finally {settingDirty.delete(key)}
+}
+function updateControls() {
+  if(!settingDirty.has("smoothingMs"))document.querySelectorAll("#responsePreset button").forEach(b=>b.classList.toggle("on",Number(b.dataset.ms)===S.smoothingMs));
+  for(const [id,key] of [["mode","mode"],["smode","stripMode"]]){
+    if(!settingDirty.has(key))document.querySelectorAll("#"+id+" button").forEach(b=>b.classList.toggle("on",b.dataset.v===S[key]));
+  }
+  for(const key of ["brightness","saturation","smoothingMs"]){
+    const r=document.getElementById(key);
+    if(!r||settingDirty.has(key)||r===document.activeElement)continue;
+    const value=key==="smoothingMs"?S[key]:Math.round(S[key]*100);
+    if(Number.isFinite(value)){r.value=value;document.getElementById(key+"-v").textContent=value+(key==="smoothingMs"?" ms":" %")}
+  }
+}
 function bindSliders() {
-  let t;
-  document.querySelectorAll("input[type=range]").forEach(r => r.oninput = () => {
-    document.getElementById(r.id + "-v").textContent = r.value + (r.dataset.fmt === "ms" ? " ms" : " %");
-    clearTimeout(t);
-    t = setTimeout(() => api("settings", { [r.id]: r.id === "smoothingMs" ? +r.value : r.value / 100 }), 250);
+  document.querySelectorAll("input[type=range]").forEach(r=>{
+    let timer, pending=false, sending=false;
+    const flush=async()=>{
+      if(sending)return;
+      sending=true;
+      while(pending) {
+        pending=false;
+        settingDirty.add(r.id);
+        const value=r.id==="smoothingMs"?Number(r.value):Number(r.value)/100;
+        await saveSetting(r.id,value);
+        if(pending)settingDirty.add(r.id);
+      }
+      sending=false;
+      settingDirty.delete(r.id);
+      if(r.isConnected){const value=r.id==="smoothingMs"?S[r.id]:Math.round(S[r.id]*100);if(Number.isFinite(value)){r.value=value;document.getElementById(r.id+"-v").textContent=value+(r.dataset.fmt==="ms"?" ms":" %")};updateControls()}
+    };
+    r.oninput=()=>{
+      document.getElementById(r.id+"-v").textContent=r.value+(r.dataset.fmt==="ms"?" ms":" %");
+      settingDirty.add(r.id);
+      pending=true;clearTimeout(timer);timer=setTimeout(flush,250);
+    };
   });
 }
-
 async function lightsForm(wizard) {
+  if(!wizard)step="adjust-tv";
   render(`<p><span class="spinner"></span></p>`);
+  const epoch=renderId;
   const r = await api("strips").catch(() => ({ tv: {} }));
-  await refresh();
+  await refresh();if(epoch!==renderId)return;
   const tv = r.tv || {};
   render(`${wizard ? progress("lights") + `<div class="eyebrow">${T("Schritt 4 von 5", "Step 4 of 5")}</div>` : ""}
   <h1>${T("Fernseher", "TV")}</h1>
@@ -434,19 +730,81 @@ async function lightsForm(wizard) {
       <small>${tv.auto ? esc((tv.model || "").split("/")[0]) + " · " + T("erkannt", "detected") : T("bitte eintragen", "please enter")}</small></div>
       <input id="inch" class="short" type="number" inputmode="numeric" min="20" max="120" value="${Math.round(S.tvWidthCm / 2.214)}"> ″</div>
   </div>
-  <button class="btn" id="save">${wizard ? T("Weiter", "Continue") : T("Fertig", "Done")}</button>`);
+  <p id="settingFeedback" role="status" aria-live="polite"></p><button class="btn" id="save">${wizard ? T("Weiter", "Continue") : T("Fertig", "Done")}</button>`);
   on("save", "click", async () => {
     const inch = +document.getElementById("inch").value;
-    if (inch >= 20 && inch <= 120) await api("settings", { tvWidthCm: tv.inch === inch ? 0 : Math.round(inch * 2.214) });
+    if (!Number.isFinite(inch)||inch<20||inch>120){alert(T("Bildschirmgröße 20 bis 120 Zoll eingeben.", "Enter a screen size from 20 to 120 inches."));return;}
+    if(!await saveSetting("tvWidthCm",tv.inch===inch?0:Math.round(inch*2.214)))return;
     await refresh();
     go(wizard ? "test" : "settings");
   });
 }
 
+
+async function positionsForm(selectedId, focusId, savedMessage) {
+  step="positions"; positionDirty=false;
+  render(`<h1>${T("Lampenpositionen", "Light positions")}</h1><p><span class="spinner"></span></p>`);
+  const epoch=renderId;
+  let r;
+  try { r = await api("positions"); } catch(e) { r={ok:false,error:e.message}; }
+  if(epoch!==renderId)return;
+  if (!r.ok) {
+    render(`<h1>${T("Lampenpositionen", "Light positions")}</h1><p>${esc(r.error || T("Nicht erreichbar", "Unavailable"))}</p>
+      <button class="btn" id="again">${T("Erneut versuchen", "Retry")}</button><button class="btn soft" id="back">${T("Zurück", "Back")}</button>`);
+    on("again","click",()=>positionsForm(selectedId)); on("back","click",()=>go("settings")); return;
+  }
+  const channels = r.channels || [];
+  const c = channels.find(x=>x.channelId===selectedId) || channels.find(x=>x.editable) || channels[0];
+  const format=(n)=>Number(n).toFixed(2);
+  const marker=(x,z)=>`left:${50+Math.max(-1,Math.min(1,Number(x)||0))*44}%;top:${50-Math.max(-1,Math.min(1,Number(z)||0))*44}%`;
+  render(`<div class="eyebrow">AmbiHue Sync</div><h1>${T("Lampenpositionen","Light positions")}</h1>
+    <p>${T("Verändere die Zuordnung in dieser App. Der Hue Entertainment-Bereich bleibt unverändert.", "Adjust the mapping in this app. Your Hue entertainment area is unchanged.")}</p>
+    <div class="card positions-list">${channels.length?channels.map(x=>`<button class="choice ${x===c?"on":""}" data-channel="${x.channelId}"><span class="dot"></span><span>${esc(x.name)} <small> · #${x.channelId} ${x.overridden?" · ✓":""} ${x.editable?"":" · 🔒"}</small></span></button>`).join(""):`<p>${T("Keine Lampen", "No lights")}</p>`}</div>
+    ${c?`<div class="position-grid"><div class="card"><div class="room-map" aria-label="${T("Lampenplan","Light map")}"><div class="tv-screen">TV</div>
+      ${channels.filter(x=>x!==c).map(x=>`<i style="${marker(x.x,x.z)}"></i>`).join("")}
+      <i class="selected" id="marker" style="${marker(c.x,c.z)}"></i></div>
+      <p class="rangehint">${T("Links / rechts · unten / oben", "Left / right · bottom / top")}</p></div>
+      <div class="card"><h2 style="margin-top:0">${esc(c.name)}</h2>
+      <p>${T("Hue-Position", "Hue position")}: X ${format(c.hueX)}, Z ${format(c.hueZ)}</p>
+      ${c.editable?`<label class="row" for="px"><span class="grow">${T("Links / rechts","Left / right")}</span><b id="vx">${format(c.x)}</b></label><input id="px" type="range" min="-1" max="1" step="0.05" value="${c.x}" aria-label="X">
+      <label class="row" for="pz"><span class="grow">${T("Unten / oben","Bottom / top")}</span><b id="vz">${format(c.z)}</b></label><input id="pz" type="range" min="-1" max="1" step="0.05" value="${c.z}" aria-label="Z">
+      <p class="rangehint">${T("Abstand zum TV wird für die Farbzuordnung nicht genutzt.", "Depth is not used by the colour mapper.")}</p>
+      <div class="inline-actions"><button class="btn mini soft" data-preset="x,-1">${T("Links","Left")}</button><button class="btn mini soft" data-preset="x,0">${T("Mitte","Centre")}</button><button class="btn mini soft" data-preset="x,1">${T("Rechts","Right")}</button></div>
+      <div class="inline-actions"><button class="btn mini soft" data-preset="z,1">${T("Oben","Top")}</button><button class="btn mini soft" data-preset="z,0">${T("Mitte","Centre")}</button><button class="btn mini soft" data-preset="z,-1">${T("Unten","Bottom")}</button></div>
+      <button class="btn" id="save">${T("Speichern", "Save position")}</button>
+      <button class="btn soft" id="resetPosition" ${c.overridden?"":"disabled"}>${T("Hue-Position wiederherstellen", "Restore Hue position")}</button><p id="positionError" role="alert">${esc(savedMessage||"")}</p>`:`<p>${T("Diese Lampe nutzt mehrere Kanäle oder eine besondere Geometrie; ihre Hue-Position bleibt erhalten.", "This light uses multiple channels or special geometry; its Hue position is retained.")}</p>`}
+      </div></div>`:""}
+    <button class="btn ghost" id="back">${T("Zurück", "Back to settings")}</button>`);
+  document.querySelectorAll("[data-channel]").forEach(b=>b.onclick=()=>{if(!positionSaving&&confirmDiscard())positionsForm(Number(b.dataset.channel),"selected")});
+  on("back","click",()=>{if(!positionSaving&&confirmDiscard()){positionDirty=false;go("settings")}});
+  if(tvMode&&focusId)requestAnimationFrame(()=>{
+    const target=focusId==="selected"?document.querySelector('[data-channel="'+c?.channelId+'"]'):document.getElementById(focusId);
+    if(target&&!target.disabled){target.focus({preventScroll:true});target.scrollIntoView({block:"nearest"})}
+  });
+  if(!c?.editable)return;
+  const px=document.getElementById("px"), pz=document.getElementById("pz");
+  const preview=()=>{positionDirty=Number(px.value)!==Number(c.x)||Number(pz.value)!==Number(c.z);document.getElementById("vx").textContent=format(px.value);document.getElementById("vz").textContent=format(pz.value);document.getElementById("marker").style.cssText=marker(px.value,pz.value)};
+  px.oninput=preview;pz.oninput=preview;
+  document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{const [key,value]=b.dataset.preset.split(",");(key==="x"?px:pz).value=value;preview()});
+  const commit=async(reset)=>{
+    if(positionSaving)return;positionSaving=true;
+    const epoch=renderId;
+    const buttons=["save","resetPosition"].map(id=>document.getElementById(id));
+    buttons.forEach(b=>b.disabled=true);
+    try {
+      const result=await api(reset?"positions/reset":"positions", {areaId:r.areaId,channelId:c.channelId,...(reset?{}:{x:Number(px.value),z:Number(pz.value)})});
+      if(!result.ok)throw Error(result.error||"Unable to save");
+      positionDirty=false;
+      if(step==="positions"&&epoch===renderId)positionsForm(c.channelId,"save",reset?T("Hue-Position wiederhergestellt","Hue position restored"):T("Position gespeichert","Position saved"));
+    } catch(e) {if(epoch===renderId){document.getElementById("positionError").textContent=e.message;buttons[0].disabled=false;buttons[1].disabled=!c.overridden;}} finally {positionSaving=false;}
+  };
+  on("save","click",()=>commit(false)); on("resetPosition","click",()=>commit(true));
+}
+
 /* ---------- start ---------- */
 (async () => {
   if (!token) return noToken();
-  try { await refresh(); } catch (e) { if (e.message !== "token") render(`<h1>${T("Fernseher nicht erreichbar", "TV not reachable")}</h1><p>${T("Ist das Handy im selben WLAN?", "Is your phone on the same Wi-Fi?")}</p>`); return; }
+  try { await refresh(); } catch (e) { if (e.message !== "token") render(`<h1>${T("Fernseher nicht erreichbar", "TV not reachable")}</h1><p>${tvMode?T("Beende eine andere AmbiHue-App und versuche es erneut.", "Stop any other AmbiHue app and reopen TV settings."):T("Ist das Handy im selben WLAN?", "Is your phone on the same Wi-Fi?")}</p>`); return; }
   if (S.ready) go("settings");
   else if (!S.huePaired && !S.tvPaired) go("welcome");
   else if (!S.huePaired) go("bridge");

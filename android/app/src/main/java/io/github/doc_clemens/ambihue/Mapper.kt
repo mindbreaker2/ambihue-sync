@@ -11,6 +11,162 @@ import kotlin.math.pow
 typealias Zone = Pair<String, Int>
 
 /**
+ * Local position overrides for ordinary entertainment channels only.
+ * A stored channel ID must still refer to the same single Hue member/index.
+ */
+object PositionOverrides {
+    data class Row(
+        val channelId: Int, val name: String, val hueX: Double, val hueZ: Double,
+        val x: Double, val z: Double, val overridden: Boolean, val editable: Boolean,
+        val reason: String?, val binding: String?,
+    ) {
+        fun toJson(): JSONObject = JSONObject()
+            .put("channelId", channelId).put("name", name)
+            .put("hueX", hueX).put("hueZ", hueZ).put("x", x).put("z", z)
+            .put("overridden", overridden).put("editable", editable)
+            .put("reason", reason ?: JSONObject.NULL)
+    }
+
+    fun validCoordinate(v: Double) = v.isFinite() && v in -1.0..1.0
+    fun validBinding(v: String) = v.matches(Regex("[A-Za-z0-9-]{1,128}:[0-9]{1,3}"))
+
+    private fun serviceId(member: JSONObject): String? {
+        val service = member.optJSONObject("service") ?: return null
+        if (service.optString("rtype") != "entertainment") return null
+        val rid = service.optString("rid")
+        return rid.takeIf { it.matches(Regex("[A-Za-z0-9-]{1,128}")) }
+    }
+
+    private fun memberService(ch: JSONObject): String? {
+        val members = ch.optJSONArray("members") ?: return null
+        if (members.length() != 1) return null
+        return serviceId(members.optJSONObject(0) ?: return null)
+    }
+
+    private fun allServices(ch: JSONObject): List<String> {
+        val members = ch.optJSONArray("members") ?: return emptyList()
+        return (0 until members.length()).mapNotNull { i -> members.optJSONObject(i)?.let(::serviceId) }
+    }
+
+    private fun binding(ch: JSONObject): String? {
+        val rid = memberService(ch) ?: return null
+        val index = ch.getJSONArray("members").getJSONObject(0).opt("index")
+        if (index !is Number || index.toDouble() != index.toInt().toDouble() || index.toInt() !in 0..999) return null
+        return "$rid:${index.toInt()}"
+    }
+
+    fun describe(
+        channels: JSONArray, names: Map<Int, String>, protectedNames: Set<String>,
+        overrides: JSONObject, metadataKnown: Boolean = true,
+    ): List<Row> {
+        val all = (0 until channels.length()).mapNotNull { channels.optJSONObject(it) }
+        val services = all.flatMap(::allServices).groupingBy { it }.eachCount()
+        val nameCounts = names.values.groupingBy { it }.eachCount()
+        val channelIds = all.mapNotNull { it.opt("channel_id") as? Number }.map { it.toInt() }.groupingBy { it }.eachCount()
+        return all.mapNotNull { ch ->
+            val rawId = ch.opt("channel_id") as? Number ?: return@mapNotNull null
+            val id = rawId.toInt()
+            if (rawId.toDouble() != id.toDouble() || id !in 0..255 || channelIds[id] != 1) return@mapNotNull null
+            val pos = ch.optJSONObject("position") ?: return@mapNotNull null
+            val hx = (pos.opt("x") as? Number)?.toDouble() ?: return@mapNotNull null
+            val hz = (pos.opt("z") as? Number)?.toDouble() ?: return@mapNotNull null
+            if (!hx.isFinite() || !hz.isFinite()) return@mapNotNull null
+            val member = memberService(ch)
+            val bind = binding(ch)
+            val name = names[id]
+            val reason = when {
+                !metadataKnown -> "metadata_unknown"
+                name.isNullOrBlank() || member == null || bind == null -> "channel_unresolved"
+                services[member] != 1 || nameCounts[name] != 1 || name in protectedNames -> "gradient_or_multichannel"
+                else -> null
+            }
+            val saved = overrides.optJSONObject(id.toString())
+            val sx = (saved?.opt("x") as? Number)?.toDouble()
+            val sz = (saved?.opt("z") as? Number)?.toDouble()
+            val applied = reason == null && saved?.optString("binding") == bind &&
+                sx != null && sz != null && validCoordinate(sx) && validCoordinate(sz)
+            Row(id, name ?: "Canal $id", hx, hz, if (applied) sx!! else hx, if (applied) sz!! else hz,
+                applied, reason == null, reason, bind)
+        }.sortedBy { it.channelId }
+    }
+
+    data class Metadata(val names: Map<Int, String>, val protectedNames: Set<String>)
+
+    /** Strict CLIP v2 read; unlike the legacy streaming fallback, an unavailable
+     * resource must never masquerade as an empty resource in the editor. */
+    private fun strictResources(hue: Hue, resource: String): List<JSONObject> {
+        require(resource in setOf("entertainment", "device", "light"))
+        val response = hue.req("GET", "/clip/v2/resource/$resource")
+        require(response.code in 200..299) { "position metadata unavailable" }
+        val obj = JSONObject(response.body)
+        val errors = obj.optJSONArray("errors")
+        require(errors != null && errors.length() == 0) { "position metadata unavailable" }
+        val data = obj.optJSONArray("data") ?: throw IllegalStateException("position metadata unavailable")
+        return (0 until data.length()).map { data.getJSONObject(it) }
+    }
+
+    fun metadata(hue: Hue, area: Hue.Area): Metadata {
+        fun byId(rows: List<JSONObject>): Map<String, JSONObject> {
+            val result = rows.associateBy { it.getString("id") }
+            require(result.size == rows.size && result.keys.none { it.isBlank() }) { "position metadata ambiguous" }
+            return result
+        }
+        val services = byId(strictResources(hue, "entertainment"))
+        val devices = byId(strictResources(hue, "device"))
+        val lights = byId(strictResources(hue, "light")).values
+            .groupBy { it.getJSONObject("owner").getString("rid") }
+        val names = HashMap<Int, String>()
+        val protected = HashSet<String>()
+        for (i in 0 until area.channels.length()) {
+            val ch = area.channels.getJSONObject(i)
+            val id = ch.getInt("channel_id")
+            val members = ch.getJSONArray("members")
+            require(members.length() > 0) { "position metadata incomplete" }
+            for (j in 0 until members.length()) {
+                val rid = serviceId(members.getJSONObject(j))
+                    ?: throw IllegalStateException("position metadata incomplete")
+                val owner = services[rid]?.getJSONObject("owner")?.getString("rid")
+                    ?: throw IllegalStateException("position metadata incomplete")
+                val name = devices[owner]?.getJSONObject("metadata")?.getString("name")
+                    ?: throw IllegalStateException("position metadata incomplete")
+                val ownerLights = lights[owner] ?: throw IllegalStateException("position metadata incomplete")
+                require(name.isNotBlank() && ownerLights.isNotEmpty()) { "position metadata incomplete" }
+                if (j == 0) {
+                    require(names.put(id, name) == null) { "position metadata ambiguous" }
+                }
+                // Any gradient metadata, multiple light resources, or grouped members
+                // preserve the upstream geometry instead of guessing an association.
+                if (members.length() > 1 || ownerLights.size != 1 ||
+                    ownerLights.any { it.has("gradient") && !it.isNull("gradient") }) protected.add(name)
+            }
+        }
+        return Metadata(names, protected)
+    }
+
+    fun list(hue: Hue, area: Hue.Area, prefs: Prefs): List<Row> {
+        val metadata = metadata(hue, area)
+        val protected = metadata.protectedNames + prefs.lights.keys().asSequence().toSet()
+        return describe(area.channels, metadata.names, protected, prefs.positionOverrides(area.id))
+    }
+
+    fun save(hue: Hue, area: Hue.Area, prefs: Prefs, channelId: Int, x: Double, z: Double) {
+        require(validCoordinate(x) && validCoordinate(z)) { "position must be in [-1,1]" }
+        require(area.id == prefs.areaId) { "area changed" }
+        val row = list(hue, area, prefs).singleOrNull { it.channelId == channelId }
+            ?: throw IllegalArgumentException("channel not found")
+        require(row.editable && row.binding != null) { "channel position not editable" }
+        prefs.savePositionOverride(area.id, channelId, row.binding, x, z)
+    }
+
+    fun reset(area: Hue.Area, prefs: Prefs, channelId: Int) {
+        require(area.id == prefs.areaId && (0 until area.channels.length()).any {
+            area.channels.optJSONObject(it)?.optInt("channel_id", -1) == channelId
+        }) { "channel not found" }
+        prefs.resetPositionOverride(area.id, channelId)
+    }
+}
+
+/**
  * Maps Ambilight zones (screen edges) onto Hue entertainment channels.
  * Screen space: u = -1 left .. 1 right, v = -1 bottom .. 1 top.
  * Hue channel positions: x = left/right, y = depth (ignored), z = height.
@@ -22,6 +178,9 @@ class Mapper(
     lights: JSONObject,
     tvWidthCm: Int,
     private val spread: Float = 0.3f,
+    overrides: JSONObject = JSONObject(),
+    protectedNames: Set<String> = emptySet(),
+    positionMetadataKnown: Boolean = true,
 ) {
     private val zones = HashMap<Zone, FloatArray>()
     private val mapping = HashMap<Int, List<Pair<Float, Zone>>>()
@@ -44,12 +203,16 @@ class Mapper(
         val samples = HashMap<Int, List<FloatArray>>()
         val byLight = HashMap<String, MutableList<Int>>()
         val pos = HashMap<Int, FloatArray>()
+        val overridden = PositionOverrides.describe(
+            channels, names, protectedNames + lights.keys().asSequence().toSet(), overrides, positionMetadataKnown,
+        ).filter { it.overridden }.associateBy { it.channelId }
         for (i in 0 until channels.length()) {
             val ch = channels.getJSONObject(i)
             val id = ch.getInt("channel_id")
             val p = ch.getJSONObject("position")
             pos[id] = floatArrayOf(p.getDouble("x").toFloat(), p.getDouble("z").toFloat())
-            samples[id] = listOf(floatArrayOf(pos[id]!![0], pos[id]!![1], 1f))
+            val local = overridden[id]
+            samples[id] = listOf(floatArrayOf(local?.x?.toFloat() ?: pos[id]!![0], local?.z?.toFloat() ?: pos[id]!![1], 1f))
             names[id]?.let { byLight.getOrPut(it) { mutableListOf() }.add(id) }
         }
         // strips wider than the TV: spread the channels over the physical strip, picture on the TV-wide middle
@@ -147,8 +310,9 @@ class Mapper(
                 // Coons patch: the top-edge column above, shifted by how the colour changes from top to bottom
                 // at the two sides (lowest side zones vs. top corners), blended linearly across the picture.
                 // Every column keeps its own colour, the corners match the lowest side LEDs.
-                val tl = cols[tops.first().second]!!; val tr = cols[tops.last().second]!!
-                FloatArray(3) { (top[it] + (l[it] - tl[it]) * (1 - t) + (r[it] - tr[it]) * t).coerceIn(0f, 1f) }
+                val tl = cols[tops.first().second]; val tr = cols[tops.last().second]
+                if (tl == null || tr == null) side else
+                    FloatArray(3) { (top[it] + (l[it] - tl[it]) * (1 - t) + (r[it] - tr[it]) * t).coerceIn(0f, 1f) }
             }
         }
         return out

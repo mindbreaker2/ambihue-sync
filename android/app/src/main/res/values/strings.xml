@@ -1,4 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">AmbiHue Sync</string>
+    <string name="app_name">AmbiHue Sync TV</string>
+    <string name="tv_settings">Settings on TV</string>
+    <string name="sync_enable">Enable synchronization</string>
+    <string name="sync_disable">Disable synchronization</string>
+    <string name="settings_retry">Retry</string>
+    <string name="settings_unavailable">The local configuration service is unavailable. Check that the original AmbiHue app is stopped, then retry.</string>
+    <string name="settings_back">Back</string>
+    <string name="no_network">No network</string>
+    <string name="connect_network">Connect the TV to Wi-Fi or Ethernet.</string>
+    <string name="welcome">Welcome</string>
+    <string name="setup_here">Set up here or scan the QR code.</string>
+    <string name="all_set">All set</string>
+    <string name="change_here">Use the remote to change settings, or scan the QR code.</string>
+    <string name="state_off">Turned off</string>
+    <string name="state_active">Active · Hue follows Ambilight</string>
+    <string name="state_wait">Ready · waiting for Ambilight</string>
 </resources>

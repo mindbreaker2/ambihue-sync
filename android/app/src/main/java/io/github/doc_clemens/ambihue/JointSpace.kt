@@ -113,17 +113,12 @@ class JointSpace(var host: String, var user: String? = null, var pass: String? =
     // ------------------------------------------------------------------ ambilight
     /** Colours per (side, index) as r,g,b floats 0..1. */
     fun readLayer(endpoint: String): Map<Pair<String, Int>, FloatArray> {
-        val j = get("ambilight/$endpoint").json()?.optJSONObject("layer1") ?: return emptyMap()
-        val out = HashMap<Pair<String, Int>, FloatArray>()
-        for (side in j.keys()) {
-            val zs = j.getJSONObject(side)
-            for (i in zs.keys()) {
-                val c = zs.getJSONObject(i)
-                out[side to i.toInt()] = floatArrayOf(c.getInt("r") / 255f, c.getInt("g") / 255f, c.getInt("b") / 255f)
-            }
-        }
-        return out
+        val response = get("ambilight/$endpoint")
+        require(response.code in 200..299) { "TV colours HTTP ${response.code}" }
+        val j = response.json()?.optJSONObject("layer1") ?: error("TV colours unavailable")
+        return parseLayer(j)
     }
+
 
     fun topology(): JSONObject? = get("ambilight/topology").json()
 
@@ -175,4 +170,24 @@ class JointSpace(var host: String, var user: String? = null, var pass: String? =
         @Volatile private var lastDebug: String? = null
         const val SECRET = "ZmVay1EQVFOaZhwQ4Kv81ypLAZNczV9sG4KkseXWn1NEk6cXmPKO/MCa9sryslvLCFMnNe4Z4CPXzToowvhHvA=="
     }
+}
+
+/** An empty/malformed response is a read failure, not a black picture. */
+internal fun parseLayer(j: JSONObject): Map<Zone, FloatArray> {
+    val out = HashMap<Zone, FloatArray>()
+    for (side in j.keys()) {
+        val zs = j.getJSONObject(side)
+        for (i in zs.keys()) {
+            val c = zs.getJSONObject(i)
+            val rgb = listOf("r", "g", "b").map { key ->
+                val v = c.get(key) as? Number ?: error("Invalid TV colour")
+                val n = v.toDouble()
+                require(n.isFinite() && n in 0.0..255.0) { "Invalid TV colour" }
+                n.toFloat() / 255f
+            }
+            out[side to i.toInt()] = rgb.toFloatArray()
+        }
+    }
+    require(out.isNotEmpty()) { "TV colours empty" }
+    return out
 }

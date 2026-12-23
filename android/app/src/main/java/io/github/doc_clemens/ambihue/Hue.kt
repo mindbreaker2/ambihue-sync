@@ -25,7 +25,32 @@ import javax.net.ssl.HttpsURLConnection
 /** Philips Hue bridge: discovery, pairing, CLIP v2 REST. */
 class Hue(val ip: String, var appKey: String? = null) {
 
-    data class Resp(val code: Int, val body: String)
+    data class Resp(val code: Int, val body: String, val applicationId: String? = null) {
+        fun clipData(): JSONArray {
+            require(code in 200..299) { "Hue HTTP $code" }
+            val json = JSONObject(body)
+            require(json.optJSONArray("errors")?.length() == 0) { "Hue rejected request" }
+            return json.getJSONArray("data")
+        }
+    }
+
+    data class StreamState(val status: String, val owner: String?) {
+        val idle get() = status == "inactive"
+        fun ownedBy(applicationId: String?) = status == "active" && !applicationId.isNullOrBlank() && owner == applicationId
+    }
+
+    fun streamState(id: String): StreamState {
+        val data = req("GET", "/clip/v2/resource/entertainment_configuration/$id").clipData()
+        val area = data.optJSONObject(0) ?: error("Hue area unavailable")
+        require(area.optString("id") == id) { "Hue area changed" }
+        return StreamState(area.optString("status"), area.optJSONObject("active_streamer")
+            ?.takeIf { it.optString("rtype") == "auth_v1" }?.optString("rid"))
+    }
+
+    fun applicationId(): String? {
+        val r = req("GET", "/auth/v1")
+        return r.applicationId?.takeIf { r.code in 200..299 && it.isNotBlank() }
+    }
 
     fun req(method: String, path: String, body: String? = null): Resp {
         val c = URL("https://$ip$path").openConnection() as HttpsURLConnection
@@ -41,7 +66,7 @@ class Hue(val ip: String, var appKey: String? = null) {
         }
         val code = c.responseCode
         val text = (if (code in 200..299) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
-        return Resp(code, text)
+        return Resp(code, text, c.getHeaderField("hue-application-id"))
     }
 
     fun get(res: String): JSONArray =
@@ -113,7 +138,7 @@ class Hue(val ip: String, var appKey: String? = null) {
     }
 
     // ------------------------------------------------------------------ snapshot / restore
-    class Snapshot(val scenes: List<String>, val lights: Map<String, JSONObject>)
+    class Snapshot(val lights: Map<String, JSONObject>)
 
     /** Light ids (CLIP v2 "light" resources) that belong to the channels of an area. */
     fun lightIds(area: Area): Set<String> {
@@ -131,17 +156,9 @@ class Hue(val ip: String, var appKey: String? = null) {
         return out
     }
 
-    /** Remember active scenes touching these lights and each light's own state. */
+    /** Remember only the state of lights in the selected area. */
     fun snapshot(area: Area): Snapshot {
         val ids = lightIds(area)
-        val scenes = get("scene")
-        val active = ArrayList<String>()
-        for (i in 0 until scenes.length()) {
-            val s = scenes.getJSONObject(i)
-            if (s.optJSONObject("status")?.optString("active", "inactive") == "inactive") continue
-            val acts = s.optJSONArray("actions") ?: continue
-            if ((0 until acts.length()).any { acts.getJSONObject(it).getJSONObject("target").getString("rid") in ids }) active.add(s.getString("id"))
-        }
         val states = HashMap<String, JSONObject>()
         val lights = get("light")
         for (i in 0 until lights.length()) {
@@ -156,16 +173,13 @@ class Hue(val ip: String, var appKey: String? = null) {
             l.optJSONObject("gradient")?.optJSONArray("points")?.takeIf { it.length() > 0 }?.let { st.put("gradient", JSONObject().put("points", it)) }
             states[l.getString("id")] = st
         }
-        return Snapshot(active, states)
+        return Snapshot(states)
     }
 
-    /** After streaming: recall the scenes that were active, otherwise write back each light's state. */
+    /** After streaming: write back the selected lights only. */
     fun restore(s: Snapshot) {
         Thread.sleep(300)
-        if (s.scenes.isNotEmpty()) {
-            for (id in s.scenes) put("scene/$id", JSONObject().put("recall", JSONObject().put("action", "active")))
-            return
-        }
+        // Scene recall can change lights outside the selected area; restore only saved light state.
         for ((id, st) in s.lights) {
             if (!st.getJSONObject("on").getBoolean("on")) { put("light/$id", JSONObject().put("on", JSONObject().put("on", false))); continue }
             put("light/$id", st)
@@ -220,35 +234,51 @@ class HueStream(private val hue: Hue, private val area: Hue.Area, private val cl
     private var dtls: DTLSTransport? = null
     private var socket: DatagramSocket? = null
     private var seq = 0
+    private var claimed = false
+    private var applicationId: String? = null
 
     fun start() {
-        snapshot = runCatching { hue.snapshot(area) }.getOrNull()
-        val r = hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "start"))
-        if (r.code != 200) throw IllegalStateException("start streaming: ${r.code} ${r.body}")
-        Thread.sleep(200)
+        // Validate locally before requesting ownership. Never take over active/unknown areas.
+        require(clientKeyHex.matches(Regex("[0-9a-fA-F]{32}"))) { "invalid Hue client key" }
+        val appKey = requireNotNull(hue.appKey)
         val psk = clientKeyHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        val crypto = BcTlsCrypto(SecureRandom())
-        val client = object : PSKTlsClient(crypto, BasicTlsPSKIdentity(hue.appKey!!, psk)) {
-            override fun getSupportedVersions(): Array<ProtocolVersion> = ProtocolVersion.DTLSv12.only()
-            override fun getSupportedCipherSuites(): IntArray = intArrayOf(CipherSuite.TLS_PSK_WITH_AES_128_GCM_SHA256)
-        }
-        // the bridge opens its DTLS port a moment after "start" – retry the handshake a few times
-        var last: Exception? = null
-        for (attempt in 0 until 4) {
-            val s = DatagramSocket()
-            s.connect(InetAddress.getByName(hue.ip), 2100)
-            s.soTimeout = 5000
-            try {
-                dtls = DTLSClientProtocol().connect(client, UDPTransport(s, 1400))
-                socket = s
-                return
-            } catch (e: Exception) {
-                s.close(); last = e
-                Thread.sleep(500L * (attempt + 1))
+        applicationId = runCatching { hue.applicationId() }.getOrNull()
+        require(hue.streamState(areaId).idle) { "Hue area already active or status unknown" }
+        snapshot = runCatching { hue.snapshot(area) }.getOrNull()
+        require(hue.streamState(areaId).idle) { "Hue area already active or status unknown" }
+        // Only a successful CLIP response establishes a claim. A lost/rejected response
+        // does not authorize stopping an area; the bridge can release an abandoned claim.
+        hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "start")).clipData()
+        claimed = true
+        try {
+            Thread.sleep(200)
+            // Preserve the established DTLS identity for existing paired bridges.
+            val crypto = BcTlsCrypto(SecureRandom())
+            val client = object : PSKTlsClient(crypto, BasicTlsPSKIdentity(appKey, psk)) {
+                override fun getSupportedVersions(): Array<ProtocolVersion> = ProtocolVersion.DTLSv12.only()
+                override fun getSupportedCipherSuites(): IntArray = intArrayOf(CipherSuite.TLS_PSK_WITH_AES_128_GCM_SHA256)
             }
+            var last: Exception? = null
+            for (attempt in 0 until 4) {
+                val s = DatagramSocket()
+                try {
+                    s.connect(InetAddress.getByName(hue.ip), 2100)
+                    s.soTimeout = 5000
+                    dtls = DTLSClientProtocol().connect(client, UDPTransport(s, 1400))
+                    socket = s
+                    return
+                } catch (e: Exception) {
+                    s.close()
+                    if (e is InterruptedException || Thread.currentThread().isInterrupted) throw e
+                    last = e
+                    Thread.sleep(500L * (attempt + 1))
+                }
+            }
+            throw last ?: IllegalStateException("DTLS handshake failed")
+        } catch (e: Exception) {
+            stop()
+            throw e
         }
-        hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "stop"))
-        throw last ?: IllegalStateException("DTLS handshake failed")
     }
 
     /** channels: id -> r,g,b in 0..1 */
@@ -271,11 +301,25 @@ class HueStream(private val hue: Hue, private val area: Hue.Area, private val cl
     }
 
     fun stop() {
-        runCatching { dtls?.close() }
-        runCatching { socket?.close() }
-        dtls = null; socket = null
-        runCatching { hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "stop")) }
-        snapshot?.let { runCatching { hue.restore(it) } }
-        snapshot = null
+        // Idempotent. Verify active_streamer against our application ID before
+        // issuing any stop request. Missing ownership/status fails closed.
+        val interrupted = Thread.interrupted()
+        try {
+            val owned = claimed && runCatching { hue.streamState(areaId).ownedBy(applicationId) }.getOrDefault(false)
+            val released = owned && runCatching {
+                hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "stop")).clipData()
+                true
+            }.getOrDefault(false)
+            runCatching { dtls?.close() }
+            runCatching { socket?.close() }
+            dtls = null; socket = null
+            if (released && runCatching { hue.streamState(areaId).idle }.getOrDefault(false)) {
+                snapshot?.let { runCatching { hue.restore(it) } }
+            }
+        } finally {
+            claimed = false
+            snapshot = null
+            if (interrupted) Thread.currentThread().interrupt()
+        }
     }
 }

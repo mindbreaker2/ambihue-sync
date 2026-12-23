@@ -3,6 +3,7 @@ package io.github.doc_clemens.ambihue
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -31,7 +32,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * TV screen: display only. A QR code leads to the phone web app, where setup and all settings happen.
+ * TV dashboard with optional phone QR setup and direct TV settings.
  */
 class MainActivity : Activity() {
     private lateinit var prefs: Prefs
@@ -40,9 +41,9 @@ class MainActivity : Activity() {
     private lateinit var pill: TextView
     private lateinit var url: TextView
     private lateinit var qr: ImageView
+    private lateinit var syncButton: TextView
     private var shownUrl: String? = null
     private val ui = Handler(Looper.getMainLooper())
-    private val t = Net::t
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,38 +53,63 @@ class MainActivity : Activity() {
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
 
-        title = text(54f, Color.WHITE, bold = true)
-        subtitle = text(24f, Color.argb(225, 255, 255, 255)).apply { setPadding(0, dp(12), 0, 0); setLineSpacing(0f, 1.15f) }
+        title = text(39f, Color.WHITE, bold = true)
+        subtitle = text(20f, Color.argb(225, 255, 255, 255)).apply { setPadding(0, dp(8), 0, 0); setLineSpacing(0f, 1.15f) }
         pill = text(17f, Color.WHITE).apply {
             setPadding(dp(16), dp(8), dp(16), dp(8))
             background = GradientDrawable().apply { cornerRadius = dp(20).toFloat(); setColor(Color.argb(60, 255, 255, 255)) }
         }
-        url = text(15f, Color.argb(170, 255, 255, 255)).apply { setPadding(0, dp(28), 0, 0) }
+        url = text(15f, Color.argb(170, 255, 255, 255)).apply { setPadding(0, dp(14), 0, 0) }
 
+        fun action(label: String, onClick: () -> Unit) = text(21f, Color.WHITE, bold = true).apply {
+            isFocusable = true
+            isClickable = true
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            background = android.graphics.drawable.StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat(); setColor(Color.rgb(85, 75, 170)); setStroke(dp(3), Color.WHITE)
+                })
+                addState(intArrayOf(), GradientDrawable().apply {
+                    cornerRadius = dp(14).toFloat(); setColor(Color.argb(80, 255, 255, 255))
+                })
+            }
+            text = label
+            setOnClickListener { onClick() }
+        }
+        val settings = action(getString(R.string.tv_settings)) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        syncButton = action("") {
+            prefs.mode = if (prefs.mode == "off") prefs.lastActiveMode else "off"
+            refresh()
+        }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(18f, Color.argb(190, 255, 255, 255)).apply { text = getString(R.string.app_name); letterSpacing = 0.08f; setPadding(0, 0, 0, dp(10)) })
             addView(title); addView(subtitle)
-            addView(FrameLayout(this@MainActivity).apply { setPadding(0, dp(28), 0, 0); addView(pill, FrameLayout.LayoutParams(-2, -2)) })
+            addView(FrameLayout(this@MainActivity).apply { setPadding(0, dp(14), 0, 0); addView(pill, FrameLayout.LayoutParams(-2, -2)) })
+            addView(settings, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            addView(syncButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             addView(url)
         }
 
         qr = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
         val card = FrameLayout(this).apply {
-            setPadding(dp(22), dp(22), dp(22), dp(22))
+            setPadding(dp(16), dp(16), dp(16), dp(16))
             background = GradientDrawable().apply { cornerRadius = dp(32).toFloat(); setColor(Color.WHITE) }
-            addView(qr, FrameLayout.LayoutParams(dp(260), dp(260)))
+            addView(qr, FrameLayout.LayoutParams(dp(198), dp(198)))
         }
         // soft shadow drawn around the card (elevation shadows looked clipped on the TV)
         val shadowed = SoftShadowFrame(this, dp(32).toFloat(), dp(28).toFloat(), dp(10).toFloat()).apply {
-            setPadding(dp(48), dp(48), dp(48), dp(48))
+            setPadding(dp(28), dp(28), dp(28), dp(28))
             addView(card, FrameLayout.LayoutParams(-2, -2))
         }
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(96), 0, dp(48), 0)
+            setPadding(dp(54), 0, dp(28), 0)
             addView(left, LinearLayout.LayoutParams(0, -2, 1f))
             addView(shadowed, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16) })
         }
@@ -92,6 +118,7 @@ class MainActivity : Activity() {
             addView(GradientView(this@MainActivity), FrameLayout.LayoutParams(-1, -1))
             addView(row, FrameLayout.LayoutParams(-1, -1))
         })
+        settings.requestFocus()
         ui.post(object : Runnable { override fun run() { refresh(); ui.postDelayed(this, 1000) } })
     }
 
@@ -104,6 +131,8 @@ class MainActivity : Activity() {
     override fun onPause() { visible = false; super.onPause() }
 
     private fun refresh() {
+        syncButton.visibility = if (prefs.ready) View.VISIBLE else View.GONE
+        syncButton.text = getString(if (prefs.mode == "off") R.string.sync_enable else R.string.sync_disable)
         val u = WebConfig.setupUrl(this, prefs)
         if (u != shownUrl) {
             shownUrl = u
@@ -111,25 +140,25 @@ class MainActivity : Activity() {
             url.text = u?.substringBefore("/?") ?: ""
         }
         if (u == null) {
-            title.text = t("Kein Netzwerk", "No network")
-            subtitle.text = t("Verbinde den Fernseher mit deinem WLAN oder LAN.", "Connect the TV to your Wi-Fi or LAN.")
+            title.text = getString(R.string.no_network)
+            subtitle.text = getString(R.string.connect_network)
             pill.visibility = View.GONE
             return
         }
         if (!prefs.ready) {
-            title.text = t("Willkommen", "Welcome")
-            subtitle.text = t("Scanne den QR-Code mit deinem Handy,\num die Einrichtung zu starten.", "Scan the QR code with your phone\nto start the setup.")
+            title.text = getString(R.string.welcome)
+            subtitle.text = getString(R.string.setup_here)
             pill.visibility = View.GONE
             return
         }
-        title.text = t("Alles bereit", "All set")
-        subtitle.text = t("Scanne den QR-Code, um die\nEinstellungen zu ändern.", "Scan the QR code to\nchange the settings.")
+        title.text = getString(R.string.all_set)
+        subtitle.text = getString(R.string.change_here)
         pill.visibility = View.VISIBLE
         pill.text = when {
-            prefs.mode == "off" -> "○  " + t("Ausgeschaltet", "Turned off")
-            SyncService.status.get() == SyncService.Status.SYNCING -> "●  " + t("Aktiv – Hue folgt dem Ambilight", "Active – Hue follows Ambilight")
+            prefs.mode == "off" -> "○  " + getString(R.string.state_off)
+            SyncService.status.get() == SyncService.Status.SYNCING -> "●  " + getString(R.string.state_active)
             SyncService.status.get() == SyncService.Status.ERROR -> "!  " + SyncService.lastError.get().take(60)
-            else -> "○  " + t("Bereit – wartet auf Ambilight", "Ready – waiting for Ambilight")
+            else -> "○  " + getString(R.string.state_wait)
         }
     }
 
@@ -177,7 +206,7 @@ class GradientView(ctx: Context) : View(ctx) {
         addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow() }
     override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
 
     override fun onDraw(c: Canvas) {

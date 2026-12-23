@@ -122,6 +122,41 @@ class WebConfig(private val ctx: Context, private val prefs: Prefs) {
             JSONObject().put("ok", true).put("areas", arr)
         }
 
+        "/api/positions" -> {
+            val hue = hue()
+            val a = hue.areas().firstOrNull { it.id == prefs.areaId } ?: throw IllegalStateException("no area")
+            when (r.method) {
+                "GET" -> JSONObject().put("ok", true).put("areaId", a.id)
+                    .put("channels", JSONArray().apply { PositionOverrides.list(hue, a, prefs).forEach { put(it.toJson()) } })
+                "POST" -> {
+                    require(r.raw.size in 1..4096) { "invalid position request" }
+                    val j = JSONObject(r.body)
+                    require(j.keys().asSequence().toSet() == setOf("areaId", "channelId", "x", "z") &&
+                        j.opt("areaId") is String && j.getString("areaId") == a.id) { "area changed or invalid request" }
+                    val id = j.opt("channelId") as? Number ?: throw IllegalArgumentException("invalid channel")
+                    val x = j.opt("x") as? Number ?: throw IllegalArgumentException("invalid x")
+                    val z = j.opt("z") as? Number ?: throw IllegalArgumentException("invalid z")
+                    require(id.toDouble() == id.toInt().toDouble()) { "invalid channel" }
+                    PositionOverrides.save(hue, a, prefs, id.toInt(), x.toDouble(), z.toDouble())
+                    JSONObject().put("ok", true)
+                }
+                else -> throw IllegalArgumentException("method not allowed")
+            }
+        }
+
+        "/api/positions/reset" -> {
+            require(r.method == "POST" && r.raw.size in 1..4096) { "invalid reset request" }
+            val j = JSONObject(r.body)
+            val hue = hue()
+            val a = hue.areas().firstOrNull { it.id == prefs.areaId } ?: throw IllegalStateException("no area")
+            require(j.keys().asSequence().toSet() == setOf("areaId", "channelId") &&
+                j.opt("areaId") is String && j.getString("areaId") == a.id) { "area changed or invalid request" }
+            val id = j.opt("channelId") as? Number ?: throw IllegalArgumentException("invalid channel")
+            require(id.toDouble() == id.toInt().toDouble()) { "invalid channel" }
+            PositionOverrides.reset(a, prefs, id.toInt())
+            JSONObject().put("ok", true)
+        }
+
         "/api/strips" -> {
             val hue = hue()
             val a = hue.areas().firstOrNull { it.id == prefs.areaId } ?: throw IllegalStateException("no area")
@@ -214,7 +249,7 @@ class WebConfig(private val ctx: Context, private val prefs: Prefs) {
     }
 
     companion object {
-        const val PORT = 8099
+        const val PORT = 8100
 
         fun localIp(): String? = runCatching {
             NetworkInterface.getNetworkInterfaces().toList()

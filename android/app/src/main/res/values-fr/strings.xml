@@ -1,0 +1,17 @@
+<resources>
+    <string name="tv_settings">Réglages sur la TV</string>
+    <string name="sync_enable">Activer la synchronisation</string>
+    <string name="sync_disable">Désactiver la synchronisation</string>
+    <string name="settings_retry">Réessayer</string>
+    <string name="settings_unavailable">Le service local de configuration est indisponible. Arrêtez la version originale d’AmbiHue puis réessayez.</string>
+    <string name="settings_back">Retour</string>
+    <string name="no_network">Pas de réseau</string>
+    <string name="connect_network">Connectez la TV en Wi-Fi ou Ethernet.</string>
+    <string name="welcome">Bienvenue</string>
+    <string name="setup_here">Configurez ici ou scannez le QR code.</string>
+    <string name="all_set">Tout est prêt</string>
+    <string name="change_here">Modifiez les réglages avec la télécommande, ou scannez le QR code.</string>
+    <string name="state_off">Désactivé</string>
+    <string name="state_active">Actif · Hue suit Ambilight</string>
+    <string name="state_wait">Prêt · en attente d’Ambilight</string>
+</resources>

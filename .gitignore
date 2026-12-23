@@ -16,3 +16,6 @@ prototype/config.json
 prototype/.venv/
 __pycache__/
 .DS_Store
+
+# Local UI test dependencies
+android/tests/ui/node_modules/
