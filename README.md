@@ -32,7 +32,7 @@ This fork focuses on **remote-control navigation, local lamp placement and easil
 ### Place your lights without changing Hue
 
 <p align="center"><img src="docs/screenshots/fork-tv-room.png" width="900" alt="TV-mode room editor with front-view TV wall and numbered lights, left-corner sofa plan, sliders, save and restore controls"></p>
-<p align="center"><sub>Current alpha.2 TV-mode UI rendered with synthetic example lamps (1920 × 1080 viewport, reduced to 1280 × 720). No physical TV, Hue bridge or private network details are used.</sub></p>
+<p align="center"><sub>Alpha.2 TV-mode UI rendered with synthetic example lamps (1920 × 1080 viewport, reduced to 1280 × 720). No physical TV, Hue bridge or private network details are used.</sub></p>
 
 Choose a lamp and fine-tune its horizontal (**X**, left −1 to right +1) and vertical (**Z**, bottom −1 to top +1) position. On a touch/mouse screen, select a numbered marker or tap the editable front-view map to preview a new position, then explicitly save it. On TV, use the remote with the sliders and position buttons. Save the mapping in AmbiHue Sync, or restore its original Hue position. Depth is not used by the colour mapper. Multi-channel devices and gradient strips retain their existing geometry. The Hue Entertainment area defines membership and remains unchanged.
 
@@ -44,7 +44,7 @@ The optional top-view room diagram helps you orient the TV and sofa. Choose **st
 **Film and Game profiles** save brightness, saturation, smoothing and source independently. Existing settings migrate into Film; Game initially uses a 60 ms smoothing setting. They are not timing measurements and do not guarantee 60 Hz, 120 Hz or 144 Hz synchronisation; actual update cadence and latency depend on the TV, Ambilight API, Hue Bridge, network and light strip mode. The upstream engine targets about 25 updates/s in the normal Entertainment path. Gradient strip *Fast* uses fewer colour segments; *Precise* uses five colour points and may be slower.
 
 <p align="center"><img src="docs/screenshots/fork-phone-profiles.png" width="300" alt="Scrolled mobile settings page showing brightness, saturation, smoothing and Film or Game presets"></p>
-<p align="center"><sub>Current phone-mode UI, 430 × 932 WebKit viewport scrolled to the response presets; synthetic values, not a physical phone screenshot.</sub></p>
+<p align="center"><sub>Alpha.1 phone-mode UI, 430 × 932 WebKit viewport scrolled to the response presets; synthetic values, not a physical phone screenshot.</sub></p>
 
 ### Profiles, individual calibration and live diagnostics (alpha.3)
 
