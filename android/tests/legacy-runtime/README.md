@@ -2,7 +2,7 @@
 
 Run only on exact QA branch `qa/homekit-083-baseline`. Hosted CI fetches the
 public historical release asset `AmbiHueSync-0.8.3-homekit.apk` (5,573,885 bytes),
-pins its SHA-256, installs it on a clean dedicated API 34 Android TV x86 emulator,
+pins its SHA-256, installs it on a clean dedicated API 36 Android TV x86 emulator,
 and checks the original package io.github.doc_clemens.ambihue. No source rebuild,
 production-signing secrets, release, transfer to parents' TV or physical device.
 The original source inspected was commit 15c60472984a7bffeaf8a1b6d835804c12e3b205.
@@ -39,3 +39,5 @@ does not read either value directly or test user pairing.
 
 No new tools installed or large downloads on the Mac; official Android SDK CLI
 and KVM-backed x86 emulator are provisioned only on hosted runner.
+
+CI note: API 34 TV x86 image downloaded successfully but failed to register with ADB on the hosted runner; this gate uses official API 36 TV x86_64. This is a different Android OS from the original APK target 34 and is not a Philips firmware replica.

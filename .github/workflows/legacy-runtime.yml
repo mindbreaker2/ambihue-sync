@@ -32,16 +32,17 @@ jobs:
           test -c /dev/kvm || { echo "No KVM; runtime tests not executed"; exit 1; }
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Provision dedicated API 34 Android TV x86 emulator
+      - name: Provision dedicated API 36 Android TV x86_64 emulator
         run: |
           set -euo pipefail
-          IMAGE='system-images;android-34;android-tv;x86'
+          IMAGE='system-images;android-36;android-tv;x86_64'
           sdkmanager --install 'emulator' "$IMAGE"
           "$ANDROID_HOME/emulator/emulator" -accel-check
           echo no | avdmanager create avd --force --name ambihue-legacy --package "$IMAGE"
+          adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd ambihue-legacy -port 5556 -accel on -no-window -no-audio -no-snapshot -gpu swiftshader -no-boot-anim > /tmp/ambihue-emulator.log 2>&1 &
-          timeout 90 adb -s emulator-5556 wait-for-device
-          timeout 240 bash -c 'until [ "$(adb -s emulator-5556 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done'
+          timeout 180 adb -s emulator-5556 wait-for-device || { tail -100 /tmp/ambihue-emulator.log; exit 1; }
+          timeout 420 bash -c 'until [ "$(adb -s emulator-5556 shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 2; done' || { tail -100 /tmp/ambihue-emulator.log; exit 1; }
           adb -s emulator-5556 shell input keyevent KEYCODE_WAKEUP
       - name: Run exact published APK baseline only
         run: python3 android/tests/legacy-runtime/smoke.py --serial emulator-5556 --apk /tmp/AmbiHueSync.apk

@@ -39,7 +39,7 @@ def main():
     def shell(*cmd):return adb("shell",*cmd)
     check(shell("getprop","ro.kernel.qemu")=="1","dedicated emulator")
     check(any(x in shell("getprop","ro.build.characteristics").split(",") for x in ("tv","television")),"Android TV image")
-    check(shell("getprop","ro.build.version.sdk")=="34","Android API 34")
+    check(shell("getprop","ro.build.version.sdk")=="36","Android API 36")
     check(shell("getprop","ro.product.cpu.abi")=="x86","official x86 image")
     check(shell("getprop","sys.boot_completed")=="1","Android boot complete")
     check(f"package:{PACKAGE}" not in shell("pm","list","packages",PACKAGE).splitlines(),"clean emulator install target")
