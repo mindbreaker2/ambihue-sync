@@ -4,27 +4,50 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Source policy independent of Android and networking, so it can be tested with fixtures. */
+/** AUTO compatibility: some Philips models return a structurally valid but
+ * permanently black processed layer. Require sustained disagreement with a
+ * valid non-black measured layer before using measured. Neither a real black
+ * picture (both layers black) nor explicit PROCESSED is overridden. */
 internal class FrameSourcePolicy {
     private var selected: FrameSource? = null
     private var fallbackUntilMs = 0L
+    private var blackDisagreements = 0
+    private var lastBlackProbeMs: Long? = null
+    private var blackCompatibility = false
 
-    fun read(
-        source: FrameSource, nowMs: Long,
-        readValid: (FrameSource) -> Map<Zone, FloatArray>?,
-    ): Pair<FrameSource, Map<Zone, FloatArray>>? {
+    fun read(source: FrameSource, nowMs: Long,
+             readValid: (FrameSource) -> Map<Zone, FloatArray>?): Pair<FrameSource, Map<Zone, FloatArray>>? {
         if (selected != source) {
-            selected = source
-            fallbackUntilMs = 0L
+            selected = source; fallbackUntilMs = 0L; blackDisagreements = 0; lastBlackProbeMs=null;blackCompatibility=false
         }
         fun get(s: FrameSource) = readValid(s)?.let { s to it }
         if (source != FrameSource.AUTO) return get(source)
-        if (nowMs >= fallbackUntilMs) {
-            get(FrameSource.PROCESSED)?.let { return it }
-            fallbackUntilMs = nowMs + 3000
+        if (nowMs < fallbackUntilMs) return get(FrameSource.MEASURED) ?: get(FrameSource.PROCESSED)
+        val processed = get(FrameSource.PROCESSED)
+        if (processed == null) {
+            blackDisagreements=0;fallbackUntilMs = nowMs + 3000
+            return get(FrameSource.MEASURED)
         }
-        return get(FrameSource.MEASURED)
+        if (hasColourSignal(processed.second)) { blackDisagreements=0;blackCompatibility=false;lastBlackProbeMs=null; return processed }
+        // A genuine dark scene should not double JointSpace traffic: compare
+        // measured at most three times per second while black.
+        if (!blackCompatibility && lastBlackProbeMs?.let { nowMs - it < 350 } == true) return processed
+        lastBlackProbeMs=nowMs
+        val measured = get(FrameSource.MEASURED)
+        if (measured != null && hasColourSignal(measured.second)) {
+            blackDisagreements++
+            // Repeated disagreement, not one dark frame.
+            if (blackCompatibility || blackDisagreements >= 3) {
+                blackCompatibility=true;fallbackUntilMs=nowMs+3000;blackDisagreements=0
+                return measured
+            }
+        } else blackDisagreements=0
+        return processed
     }
 }
+
+internal fun hasColourSignal(colours: Map<Zone, FloatArray>) =
+    colours.values.any { it.size==3 && it.all { c -> c.isFinite() && c in 0f..1f } && it.sum()>0.01f }
 
 internal data class SourcedColourFrame(
     val selection: FrameSource,
@@ -239,7 +262,11 @@ internal fun preciseRestChannels(
 }
 
 /** A black RGB sample is not an Ambilight on/off signal. */
-internal fun canStartAmbilight(enabled: Boolean?) = enabled == true
+// Retain the proven upstream compatibility path when TV state cannot be
+// determined. Nonblack *processed* signal is evidence; measured pixels may
+// remain nonblack when Ambilight is explicitly off and cannot be used here.
+internal fun canStartAmbilight(enabled: Boolean?, processedSignal: Boolean = false) =
+    enabled == true || (enabled == null && processedSignal)
 internal fun canContinueAmbilight(enabled: Boolean?) = enabled != false
 
 

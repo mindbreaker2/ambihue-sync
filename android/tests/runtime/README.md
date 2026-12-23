@@ -7,7 +7,7 @@ allows a first isolated run without merging to main. It does not modify app
 sources or publish a release.
 
 The hosted workflow uses Android SDK's official emulator and API 34 Android TV
-x86_64 image, with mandatory Linux KVM. No Mac emulator installation is necessary.
+x86 image, with mandatory Linux KVM. No Mac emulator installation is necessary.
 SDK image availability and KVM are checked by the workflow itself; failure is a
 failed gate, never a successful skip. The image identifier must be verified by
 the first CI run (if absent choose an actual supported TV image explicitly and

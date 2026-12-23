@@ -30,6 +30,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     private val screenOn = AtomicBoolean(true)
     private var worker: Thread? = null
     private var web: WebConfig? = null
+    private var homekit: HomeKitControl? = null
+    private val homekitExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile private var configChanged = true
 
     private val screenReceiver = object : BroadcastReceiver() {
@@ -52,6 +54,11 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         web = WebConfig(this, prefs).also { it.start() }
+        homekit = HomeKitControl(applicationContext)
+        homekitExecutor.scheduleWithFixedDelay({
+            val control = homekit
+            if (control != null && !HomeKitControl.started) control.start()
+        }, 0, 15, java.util.concurrent.TimeUnit.SECONDS)
         running.set(true)
         worker = Thread(::loop, "ambihue-sync").also { workerRef = it; it.start() }
     }
@@ -64,10 +71,13 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         runCatching { unregisterReceiver(screenReceiver) }
         prefs.unregister(this)
         web?.stop()
+        homekitExecutor.execute { homekit?.stop(); homekit = null }
+        homekitExecutor.shutdown()
         super.onDestroy()
     }
 
     override fun onSharedPreferenceChanged(p: SharedPreferences?, key: String?) {
+        if (key == "mode") homekit?.changed()
         // Changing the room illustration must not interrupt playback or rebuild the mapper.
         if (key == Prefs.SOFA_PREF_KEY) return
         // Profiles are immutable per-frame snapshots, not mapper geometry.
@@ -92,8 +102,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     private fun safeSyncError(error: Exception): String = when (error.message) {
         "No valid Ambilight frame", "Ambilight source unavailable", "Ambilight frame stale",
         "entertainment area not found", "TV not reachable", "Ambilight topology unavailable",
-        "Hue area already active or status unknown" -> error.message!!
-        else -> "sync_error"
+        "Hue area already active or status unknown", "invalid Hue client key", "DTLS handshake failed", "Hue rejected request" -> error.message!!
+        else -> error.message?.takeIf { it.matches(Regex("(Hue|TV colours) HTTP [0-9]{3}")) } ?: "sync_error"
     }
 
     private fun sleep(ms: Long) = try { Thread.sleep(ms); true } catch (_: InterruptedException) { false }
@@ -103,7 +113,15 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             try {
                 if (!prefs.ready || prefs.mode == "off" || !screenOn.get()) { status.set(Status.IDLE); sleep(2000); continue }
                 val tv = JointSpace(prefs.tvHost, prefs.tvUser, prefs.tvPass)
-                if (prefs.mode == "ambilight" && !canStartAmbilight(ambilightState(tv))) { status.set(Status.WAITING); sleep(1500); continue }
+                if (prefs.mode == "ambilight") {
+                    val enabled=ambilightState(tv)
+                    val signal=enabled==null && runCatching { hasColourSignal(tv.readLayer("processed")) }.getOrDefault(false)
+                    if (!canStartAmbilight(enabled,signal)) {
+                        status.set(Status.WAITING)
+                        lastError.set(if(enabled==null) "Ambilight state unknown. Try Always mode if enabled." else "")
+                        sleep(1500); continue
+                    }
+                }
                 streamSession(tv)
             } catch (e: Exception) {
                 Log.w(TAG, "sync error: " + e.javaClass.simpleName)
@@ -117,8 +135,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         }
     }
 
-    /** On/off state is independent of RGB. Unknown cannot auto-start a fresh
-     * session, but cannot end an already-owned fresh stream either. */
+    /** Explicit OFF always blocks. Unknown can start only with a nonblack
+     * processed compatibility signal, and does not end an owned fresh stream. */
     private fun ambilightState(tv: JointSpace): Boolean? =
         runCatching { tv.ambilightOn() }.getOrNull()
 
@@ -431,7 +449,7 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
-        if (Prefs(c).mode != "off") runCatching { SyncService.start(c) }
+        runCatching { SyncService.start(c) } // HomeKit must remain available when sync is off.
     }
 }
 

@@ -13,7 +13,7 @@ fun main() {
         }
     }
     check(read(FrameSource.AUTO, 1000, black)?.first == FrameSource.PROCESSED)
-    check(calls == listOf(FrameSource.PROCESSED)) // valid black is not missing
+    check(calls == listOf(FrameSource.PROCESSED, FrameSource.MEASURED)) // first black is not missing
     check(read(FrameSource.AUTO, 1100, null)?.first == FrameSource.MEASURED)
     check(calls == listOf(FrameSource.PROCESSED, FrameSource.MEASURED))
     check(read(FrameSource.AUTO, 1200, black)?.first == FrameSource.MEASURED)
@@ -24,6 +24,12 @@ fun main() {
     check(read(FrameSource.MEASURED, 4300, black)?.first == FrameSource.MEASURED)
     check(calls == listOf(FrameSource.MEASURED))
     check(read(FrameSource.AUTO, 4400, black)?.first == FrameSource.PROCESSED)
+    check(read(FrameSource.AUTO, 4750, black)?.first == FrameSource.PROCESSED)
+    check(read(FrameSource.AUTO, 5100, black)?.first == FrameSource.MEASURED)
+    val darkPolicy=FrameSourcePolicy()
+    repeat(10){check(darkPolicy.read(FrameSource.AUTO,it*40L){black}?.first==FrameSource.PROCESSED)}
+    check(read(FrameSource.AUTO,8100,black)?.first==FrameSource.MEASURED) // re-probe without a false black flash
+    check(!canStartAmbilight(false,true) && canStartAmbilight(null,true) && !canStartAmbilight(null,false))
 
     val metrics = DiagnosticsCollector(0)
     metrics.selected(FrameSource.AUTO)

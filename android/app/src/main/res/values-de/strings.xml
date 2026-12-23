@@ -14,4 +14,7 @@
     <string name="state_off">Ausgeschaltet</string>
     <string name="state_active">Aktiv · Hue folgt Ambilight</string>
     <string name="state_wait">Bereit · wartet auf Ambilight</string>
+    <string name="homekit_pairing_code">HomeKit · Code %1$s</string>
+    <string name="homekit_ready">HomeKit · Bereit</string>
+    <string name="homekit_waiting">HomeKit · Wartet</string>
 </resources>

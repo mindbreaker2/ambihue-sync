@@ -14,6 +14,8 @@ For the JVM fixture scripts set `JAVA_HOME` to JDK 17 and, if needed, `KOTLIN_TE
 - org.jetbrains:annotations:13.0
 - org.json:json:20180813
 
+- `android/tests/sync-integration/run-local.sh` (see [integration fixture](sync-integration/README.md)): real production worker, JointSpace/Hue API clients, pairing and actual DTLS PSK packets to a mock bridge on loopback.
+
 The actual Android app is separately compiled with its own configured Kotlin/AGP versions.
 
 These checks do not prove physical Hue synchronization, pairing, Android TV remote/keyboard events, Android boot behavior or successful delivery of packets by the Hue bridge. The bounded HTTP parser is compiled in the Android build; its socket behavior has not been exercised on an Android device.

@@ -50,7 +50,7 @@ The optional top-view room diagram helps you orient the TV and sofa. Choose **st
 
 <p align="center"><img src="docs/screenshots/alpha3-tv-profile.png" width="900" alt="TV settings with Film and Game profiles, brightness, saturation, smoothing and colour source controls"></p>
 
-Choose Auto, Processed (TV-styled Ambilight colours) or Measured (the named JointSpace colour layer; not a raw framebuffer). Auto prefers valid processed data and falls back only if unavailable or invalid; valid black is not a failure. Explicit modes do not silently substitute another source. Availability depends on TV firmware. If the television does not expose a readable Ambilight on/off state, automatic sync deliberately does not start; verify on your TV or choose Always explicitly.
+Choose Auto, Processed (TV-styled Ambilight colours) or Measured (the named JointSpace colour layer; not a raw framebuffer). Auto prefers valid processed data and falls back if unavailable or invalid. Some Philips firmwares report an unsupported processed layer as permanently black: Auto now checks the measured layer at a bounded interval and uses it after repeated valid non-black disagreement. If both layers are black, black stays black. Explicit Processed or Measured modes never silently substitute another source. With Ambilight mode honors explicit OFF; if the on/off state is unavailable, a non-black processed signal can start sync (upstream compatibility). An owned stream continues through valid black frames while its state is unknown, but stale/unavailable data stops it. If neither source can establish automatic activation, choose Always explicitly.
 
 <p align="center"><img src="docs/screenshots/alpha3-tv-calibration.png" width="900" alt="TV room editor with per-lamp intensity and temporal response adjustment"></p>
 
@@ -127,7 +127,7 @@ Les profils Film/Jeu mémorisent indépendamment luminosité, saturation, lissag
 
 ### Calibration et diagnostic (alpha.3)
 
-La source automatique privilégie les données Ambilight traitées et utilise les couleurs mesurées uniquement si les données sont absentes/invalides. Une image noire valide reste noire. Les sources explicites ne basculent pas silencieusement ; le support réel dépend du firmware. Si l’état on/off Ambilight n’est pas lisible, le mode automatique ne démarre pas par sécurité ; vérifier sur le téléviseur ou choisir explicitement Toujours.
+La source automatique privilégie la couche Ambilight traitée. Si elle est absente, invalide ou reste noire alors que la couche mesurée est valide et colorée, elle bascule après plusieurs vérifications espacées. Si les deux couches sont noires, le noir est préservé. Les sources explicitement choisies ne basculent pas en silence. Si l’état Ambilight est inconnu, une couche traitée non noire peut démarrer la synchronisation comme dans la version d’origine. Un état explicitement désactivé empêche le démarrage. Une session déjà active reste contrôlée par la fraîcheur des données, même pendant une scène noire. Si nécessaire, choisissez explicitement Toujours.
 
 Pour chaque lampe compatible, identifier physiquement la lampe dans Hue, sélectionner son repère et ajuster sa position, son intensité (0–100 %) et sa réactivité. Aucun clignotement automatique. Le calcul conserve désormais le gain prévu par les pondérations sans supprimer le fondu des rubans. 100 % signifie gain unitaire sur les couleurs calculées, et non puissance lumineuse maximale.
 

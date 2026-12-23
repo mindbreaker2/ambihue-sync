@@ -242,6 +242,7 @@ const translations = {
   "updates/s (5 colour points)": "mises à jour/s (5 points)",
   "updates/s": "mises à jour/s",
   "Waiting for Ambilight": "En attente d’Ambilight",
+  "Ambilight state unknown. Try Always mode if enabled.": "État Ambilight inconnu. Essayez le mode Toujours si Ambilight est actif.",
   "Switch Ambilight on with the remote.": "Activez Ambilight avec la télécommande.",
   "Problem": "Problème",
   "Ready": "Prêt",
@@ -302,7 +303,7 @@ const translations = {
   "Automatic": "Automatique",
   "Processed": "Traitée (Ambilight)",
   "Measured": "Mesurée (image)",
-  "Automatic prefers processed colours and falls back only when data is unavailable or invalid. A valid black frame remains black.": "Automatique privilégie les couleurs traitées et utilise les couleurs mesurées uniquement si les données sont indisponibles ou invalides. Une image noire valide reste noire.",
+  "Automatic prefers processed colours. If they are unavailable or repeatedly black while measured colours are valid and non-black, it temporarily uses measured for compatibility. Truly black frames remain black.": "Automatique privilégie les couleurs traitées. Si elles sont indisponibles ou restent noires alors que la couche mesurée est valide et colorée, il bascule temporairement sur la couche mesurée. Une image réellement noire reste noire.",
   "An explicit source never silently changes. If processed colours stay black on your TV, try measured.": "Une source imposée ne bascule pas silencieusement. Si les couleurs traitées restent noires sur votre TV, essayez les couleurs mesurées.",
   "Each profile keeps its own brightness, saturation, smoothing and colour source.": "Chaque profil conserve sa luminosité, sa saturation, son lissage et sa source de couleurs.",
   "Game reduces colour smoothing; actual update rates depend on the TV and Hue Bridge, not the 144 Hz panel refresh rate.": "Le profil Jeu réduit le lissage des couleurs ; la cadence réelle dépend de la TV et du pont Hue, pas des 144 Hz de la dalle.",
@@ -802,7 +803,7 @@ async function profilesForm(selectedId,focusId,message) {
       </section><section class="card">
       <h2 style="margin-top:0">${T("Farbquelle","Source")}</h2>
       ${sourceKeys.map(key=>`<button class="choice ${draft.source===key?"on":""}" data-source="${key}" aria-pressed="${draft.source===key}"><span class="dot"></span>${sourceLabel(key)}</button>`).join("")}
-      <p class="rangehint">${T("Automatisch bevorzugt verarbeitete Farben und weicht nur bei fehlenden oder ungültigen Daten aus. Ein gültiges schwarzes Bild bleibt schwarz.","Automatic prefers processed colours and falls back only when data is unavailable or invalid. A valid black frame remains black.")}</p>
+      <p class="rangehint">${T("Automatisch bevorzugt verarbeitete Farben. Bei fehlenden oder wiederholt schwarzen verarbeiteten Farben und gültigen farbigen Messwerten wechselt es vorübergehend zur gemessenen Quelle. Ein wirklich schwarzes Bild bleibt schwarz.","Automatic prefers processed colours. If they are unavailable or repeatedly black while measured colours are valid and non-black, it temporarily uses measured for compatibility. Truly black frames remain black.")}</p>
       <p class="rangehint">${T("Eine feste Quelle wechselt nicht unbemerkt. Falls die verarbeiteten Farben schwarz bleiben, versuche gemessen.","An explicit source never silently changes. If processed colours stay black on your TV, try measured.")}</p>
       </section></div>
       <button class="btn" id="saveProfile">${T("Profil speichern","Save profile")}</button>
@@ -904,7 +905,7 @@ function statusText() {
   switch (S.status) {
     case "SYNCING": return ["ok", T("Aktiv – Hue folgt dem Ambilight", "Active – Hue follows Ambilight"),
       S.restRate > 0 ? `Lightstrip: ${S.restRate.toFixed(1).replace(".", T(",", "."))} ${T("Updates/s (5 Farbpunkte)", "updates/s (5 colour points)")}` : `${Math.round(S.fps)} ${T("Bilder/s", "updates/s")}`];
-    case "WAITING": return ["wait", T("Wartet auf Ambilight", "Waiting for Ambilight"), T("Schalte Ambilight mit der Fernbedienung ein.", "Switch Ambilight on with the remote.")];
+    case "WAITING": return ["wait", T("Wartet auf Ambilight", "Waiting for Ambilight"), S.error==="Ambilight state unknown. Try Always mode if enabled."?T("Ambilight-Status unbekannt. Versuche Immer, wenn Ambilight aktiv ist.","Ambilight state unknown. Try Always mode if enabled."):S.error || T("Schalte Ambilight mit der Fernbedienung ein.", "Switch Ambilight on with the remote.")];
     case "ERROR": return ["err", T("Problem", "Problem"), S.error || ""];
     default: return ["", T("Bereit", "Ready"), S.mode === "always" ? T("Wartet auf den Fernseher …", "Waiting for the TV …") : ""];
   }

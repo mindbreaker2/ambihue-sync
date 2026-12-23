@@ -43,7 +43,7 @@ jobs:
       - name: Provision dedicated API 34 Android TV emulator
         run: |
           set -euo pipefail
-          IMAGE='system-images;android-34;android-tv;x86_64'
+          IMAGE='system-images;android-34;android-tv;x86'
           sdkmanager --install 'emulator' "$IMAGE"
           "$ANDROID_HOME/emulator/emulator" -accel-check
           echo no | avdmanager create avd --force --name ambihue-smoke --package "$IMAGE"

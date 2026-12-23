@@ -42,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var url: TextView
     private lateinit var qr: ImageView
     private lateinit var syncButton: TextView
+    private lateinit var homekitCode: TextView
     private var shownUrl: String? = null
     private val ui = Handler(Looper.getMainLooper())
 
@@ -84,6 +85,7 @@ class MainActivity : Activity() {
             prefs.mode = if (prefs.mode == "off") prefs.lastActiveMode else "off"
             refresh()
         }
+        homekitCode = text(16f, Color.WHITE).apply { setPadding(0, dp(10), 0, 0) }
         val left = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(text(18f, Color.argb(190, 255, 255, 255)).apply { text = getString(R.string.app_name); letterSpacing = 0.08f; setPadding(0, 0, 0, dp(10)) })
@@ -91,6 +93,7 @@ class MainActivity : Activity() {
             addView(FrameLayout(this@MainActivity).apply { setPadding(0, dp(14), 0, 0); addView(pill, FrameLayout.LayoutParams(-2, -2)) })
             addView(settings, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
             addView(syncButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(homekitCode)
             addView(url)
         }
 
@@ -131,6 +134,12 @@ class MainActivity : Activity() {
     override fun onPause() { visible = false; super.onPause() }
 
     private fun refresh() {
+        val pairingPin = HomeKitControl.pairingPinForTv(this)
+        homekitCode.text = when {
+            pairingPin != null -> getString(R.string.homekit_pairing_code, pairingPin)
+            HomeKitControl.started -> getString(R.string.homekit_ready)
+            else -> getString(R.string.homekit_waiting)
+        }
         syncButton.visibility = if (prefs.ready) View.VISIBLE else View.GONE
         syncButton.text = getString(if (prefs.mode == "off") R.string.sync_enable else R.string.sync_disable)
         val u = WebConfig.setupUrl(this, prefs)
