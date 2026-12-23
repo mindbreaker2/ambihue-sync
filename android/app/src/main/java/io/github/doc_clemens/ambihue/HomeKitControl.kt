@@ -63,6 +63,10 @@ class HomeKitIdentity(context: Context) : HomekitAuthInfo {
     override fun hasUser() = listUsers().isNotEmpty()
 }
 
+private fun firmwareVersion(context: Context): String =
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        ?.substringBefore("-")?.takeIf { it.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) } ?: "0.0.0"
+
 class HomeKitControl(private val context: Context) {
     private var server: HomekitServer? = null
     private var root: HomekitRoot? = null
@@ -78,7 +82,7 @@ class HomeKitControl(private val context: Context) {
             val s = HomekitServer(host, 51827, 2)
             server = s
             val r = s.createBridge(HomeKitIdentity(context), "AmbiHue Sync", HomekitAccessoryCategories.BRIDGES,
-                "AmbiHue", "AmbiHue Sync", "ambihue-sync", "0.8.3", "1")
+                "AmbiHue", "AmbiHue Sync", "ambihue-sync", firmwareVersion(context), "1")
             root = r
             r.addAccessory(accessory)
             r.startAsync().get(15, TimeUnit.SECONDS)
@@ -118,7 +122,7 @@ private class SyncAccessory(private val context: Context) : SwitchAccessory {
     override fun getSerialNumber() = CompletableFuture.completedFuture("ambihue-switch")
     override fun getModel() = CompletableFuture.completedFuture("AmbiHue Sync")
     override fun getManufacturer() = CompletableFuture.completedFuture("AmbiHue")
-    override fun getFirmwareRevision() = CompletableFuture.completedFuture("0.8.3")
+    override fun getFirmwareRevision() = CompletableFuture.completedFuture(firmwareVersion(context))
     override fun identify() { }
     override fun getSwitchState() = CompletableFuture.completedFuture(Prefs(context).mode != "off")
     override fun setSwitchState(state: Boolean): CompletableFuture<Void> {
