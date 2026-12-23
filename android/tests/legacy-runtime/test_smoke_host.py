@@ -20,6 +20,7 @@ class Fake:
         elif c[0]=="shell":
             q=c[1:]
             if q[0]=="getprop":out={"ro.kernel.qemu":self.qemu,"ro.build.characteristics":self.device,"ro.build.version.sdk":"36","ro.product.cpu.abi":self.abi,"sys.boot_completed":"1"}[q[1]]
+            elif q[:3]==["pm","list","features"]:out="feature:android.software.leanback" if self.device=="tv" else "feature:android.hardware.touchscreen"
             elif q[:3]==["pm","list","packages"]:out=f"package:{smoke.PACKAGE}" if self.existing else ""
             elif q[:2]==["am","start"]:self.running=True;out="Status: ok"
             elif q[:2]==["am","force-stop"]:self.running=False

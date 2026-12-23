@@ -38,7 +38,10 @@ def main():
         return p.stdout.decode(errors="replace").strip()
     def shell(*cmd):return adb("shell",*cmd)
     check(shell("getprop","ro.kernel.qemu")=="1","dedicated emulator")
-    check(any(x in shell("getprop","ro.build.characteristics").split(",") for x in ("tv","television")),"Android TV image")
+    # TV system images may report generic ro.build.characteristics. Require an actual
+    # Android television/Leanback capability instead of relying on that build label.
+    tv_features = set(shell("pm", "list", "features").splitlines())
+    check(bool(tv_features & {"feature:android.hardware.type.television", "feature:android.software.leanback", "feature:android.software.leanback_only"}), "Android TV image (TV/Leanback feature)")
     check(shell("getprop","ro.build.version.sdk")=="36","Android API 36")
     check(shell("getprop","ro.product.cpu.abi")=="x86_64","official x86_64 image")
     check(shell("getprop","sys.boot_completed")=="1","Android boot complete")
