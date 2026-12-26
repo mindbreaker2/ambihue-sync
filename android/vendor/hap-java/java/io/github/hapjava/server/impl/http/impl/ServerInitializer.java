@@ -27,6 +27,11 @@ class ServerInitializer extends ChannelInitializer<SocketChannel> {
     this.blockingExecutorGroup = new DefaultEventExecutorGroup(nThreads);
   }
 
+  /** AmbiHue patch: the handler threads must not outlive the server. */
+  void shutdown() {
+    blockingExecutorGroup.shutdownGracefully();
+  }
+
   @Override
   protected void initChannel(SocketChannel ch) throws Exception {
     ChannelPipeline pipeline = ch.pipeline();

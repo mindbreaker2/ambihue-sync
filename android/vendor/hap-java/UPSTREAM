@@ -1,2 +1,6 @@
 https://github.com/hap-java/HAP-Java
 b35b4df44bc7f075f5bcf1eac5454baeaff6c5ca
+
+Local patches (search "AmbiHue patch"):
+- AccessoryHandler: release subscriptions when a controller disconnects
+- ServerInitializer / NettyHomekitHttpService: stop the handler threads on shutdown

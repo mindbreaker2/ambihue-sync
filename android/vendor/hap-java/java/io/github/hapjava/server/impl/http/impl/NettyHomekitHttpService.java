@@ -27,6 +27,7 @@ class NettyHomekitHttpService {
   private final InetAddress localAddress;
   private final int port;
   private final int nThreads;
+  private ServerInitializer initializer;
 
   public static NettyHomekitHttpService create(InetAddress localAddress, int port, int nThreads) {
     return new NettyHomekitHttpService(localAddress, port, nThreads);
@@ -42,11 +43,12 @@ class NettyHomekitHttpService {
 
   public CompletableFuture<Integer> create(HomekitClientConnectionFactory connectionFactory) {
     final CompletableFuture<Integer> portFuture = new CompletableFuture<Integer>();
+    initializer = new ServerInitializer(connectionFactory, allChannels, nThreads);
     ServerBootstrap b = new ServerBootstrap();
     b.group(bossGroup, workerGroup)
         .channel(NioServerSocketChannel.class)
         .handler(new LoggingHandler(LogLevel.INFO))
-        .childHandler(new ServerInitializer(connectionFactory, allChannels, nThreads))
+        .childHandler(initializer)
         .option(ChannelOption.SO_BACKLOG, 128)
         .childOption(ChannelOption.SO_KEEPALIVE, true);
     final ChannelFuture bindFuture = b.bind(localAddress, port);
@@ -76,6 +78,9 @@ class NettyHomekitHttpService {
   public void shutdown() {
     workerGroup.shutdownGracefully();
     bossGroup.shutdownGracefully();
+    if (initializer != null) {
+      initializer.shutdown();
+    }
   }
 
   public void resetConnections() {

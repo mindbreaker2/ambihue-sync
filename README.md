@@ -77,6 +77,10 @@ A quick settings tile named **AmbiHue** is also provided on devices that support
 
 The service attempts to advertise an AmbiHue Sync HomeKit bridge on the local network. Open the TV app to see its pairing code. In Apple Home, choose Add Accessory, then More Options and select AmbiHue Sync. Enter the code when prompted. The switch controls the same synchronization mode as the TV button.
 
+The bridge is supervised: after standby, a Wi-Fi cut, a new IP address or an mDNS failure it is restarted automatically
+(usually within 30 seconds) and keeps its pairing. While the TV itself is in deep standby or off the network, the Home app
+cannot reach it; this is expected.
+
 HomeKit discovery and background operation depend on the TV's network and firmware. This integration is experimental and has not been tested on a physical TV. The HAP-Java source and its license are included under `android/vendor/hap-java`.
 
 ## Build from source

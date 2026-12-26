@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -30,13 +31,13 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
     private var worker: Thread? = null
     private var web: WebConfig? = null
     private var homekit: HomeKitControl? = null
-    private val homekitExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile private var configChanged = true
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             screenOn.set(i.action != Intent.ACTION_SCREEN_OFF)
             worker?.interrupt()
+            homekit?.check()
         }
     }
 
@@ -53,16 +54,15 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
             addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF)
         })
         web = WebConfig(this, prefs).also { it.start() }
-        homekit = HomeKitControl(applicationContext)
-        homekitExecutor.scheduleWithFixedDelay({
-            val control = homekit
-            if (control != null && !HomeKitControl.started) control.start()
-        }, 0, 15, java.util.concurrent.TimeUnit.SECONDS)
+        homekit = HomeKitControl(applicationContext).also { it.start() }
         running.set(true)
         worker = Thread(::loop, "ambihue-sync").also { workerRef = it; it.start() }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        homekit?.check() // opening the app repairs a lost connection right away
+        return START_STICKY
+    }
 
     override fun onDestroy() {
         running.set(false)
@@ -70,8 +70,7 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         runCatching { unregisterReceiver(screenReceiver) }
         prefs.unregister(this)
         web?.stop()
-        homekitExecutor.execute { homekit?.stop(); homekit = null }
-        homekitExecutor.shutdown()
+        homekit?.stop()
         super.onDestroy()
     }
 
@@ -102,6 +101,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
                 val tv = JointSpace(prefs.tvHost, prefs.tvUser, prefs.tvPass)
                 if (prefs.mode == "ambilight" && !ambilightOn(tv)) { status.set(Status.WAITING); sleep(1500); continue }
                 streamSession(tv)
+            } catch (_: InterruptedException) {
+                // settings, screen or mode changed while starting: re-evaluate at once
             } catch (e: Exception) {
                 Log.w(TAG, "sync error", e)
                 status.set(Status.ERROR); lastError.set(e.message ?: e.javaClass.simpleName)
@@ -202,11 +203,14 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         status.set(Status.SYNCING)
         val latest = AtomicReference<Map<Zone, FloatArray>>(emptyMap())
         val active = AtomicBoolean(true)
+        val lost = AtomicReference<String?>(null)
+        fun lose(reason: String) { lost.set(reason); active.set(false) }
 
         // reader: newest TV colours, at most 25 reads/s (only GETs – never write to the TV)
         val reader = Thread {
             var lastCheck = 0L
             var useMeasuredUntil = 0L
+            var lastColours = SystemClock.elapsedRealtime()
             while (active.get()) {
                 val t0 = System.currentTimeMillis()
                 try {
@@ -217,7 +221,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
                         if (t0 >= useMeasuredUntil) useMeasuredUntil = t0 + 3000
                         cols = tv.readLayer("measured")
                     }
-                    latest.set(cols)
+                    // no zones at all = error reply, not a dark picture: keep the last colours for a moment
+                    if (cols.isNotEmpty()) { latest.set(cols); lastColours = SystemClock.elapsedRealtime() }
                     if (prefs.mode == "ambilight" && t0 - lastCheck > 1500) {
                         lastCheck = t0
                         if (!ambilightOn(tv)) active.set(false)
@@ -225,8 +230,22 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
                 } catch (_: Exception) {
                     try { Thread.sleep(500) } catch (_: InterruptedException) {}
                 }
+                if (active.get() && SystemClock.elapsedRealtime() - lastColours > SOURCE_TIMEOUT_MS) lose("TV sends no colours")
                 val wait = 40 - (System.currentTimeMillis() - t0)
                 if (wait > 0) try { Thread.sleep(wait) } catch (_: InterruptedException) {}
+            }
+        }.apply { start() }
+
+        // The stream is one-way UDP: after a network cut or a bridge restart sending still "works". Ask the bridge.
+        val watchdog = if (out.streamIds.isEmpty()) null else Thread {
+            var unanswered = 0
+            while (active.get()) {
+                try { Thread.sleep(BRIDGE_CHECK_MS) } catch (_: InterruptedException) { continue }
+                when (hue.streaming(area.id)) {
+                    true -> unanswered = 0
+                    false -> if (active.get()) lose("Hue Bridge ended the stream")
+                    null -> if (++unanswered >= 3 && active.get()) lose("Hue Bridge not reachable")
+                }
             }
         }.apply { start() }
 
@@ -257,9 +276,12 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         } finally {
             active.set(false)
             reader.interrupt()
+            watchdog?.interrupt()
+            Thread.interrupted() // a pending wake-up must not cut short giving the lights back
             out.stop()
             status.set(Status.IDLE)
         }
+        lost.get()?.let { throw IllegalStateException(it) }
     }
 
     enum class Status { IDLE, WAITING, SYNCING, ERROR }
@@ -275,6 +297,8 @@ class SyncService : Service(), SharedPreferences.OnSharedPreferenceChangeListene
         val restRate = AtomicReference(0f)
         /** Gradient REST updates: ~3/s per strip, low enough to leave the Zigbee network room for the stream. */
         const val REST_INTERVAL_MS = 330L
+        const val SOURCE_TIMEOUT_MS = 10_000L
+        const val BRIDGE_CHECK_MS = 10_000L
         val knownLights = AtomicReference<List<String>>(emptyList())
 
         @Volatile private var workerRef: Thread? = null

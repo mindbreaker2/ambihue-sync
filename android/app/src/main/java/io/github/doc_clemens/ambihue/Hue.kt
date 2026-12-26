@@ -65,6 +65,14 @@ class Hue(val ip: String, var appKey: String? = null) {
         }
     }
 
+    /** Is somebody streaming to this area? null = the bridge did not give a clear answer. */
+    fun streaming(areaId: String): Boolean? =
+        when (get("entertainment_configuration/$areaId").optJSONObject(0)?.optString("status")) {
+            "active" -> true
+            "inactive" -> false
+            else -> null
+        }
+
     /** channel_id -> light (device) name */
     fun channelNames(area: Area): Map<Int, String> {
         val ents = get("entertainment").let { a -> (0 until a.length()).associate { a.getJSONObject(it).let { e -> e.getString("id") to e } } }
@@ -225,6 +233,17 @@ class HueStream(private val hue: Hue, private val area: Hue.Area, private val cl
         snapshot = runCatching { hue.snapshot(area) }.getOrNull()
         val r = hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "start"))
         if (r.code != 200) throw IllegalStateException("start streaming: ${r.code} ${r.body}")
+        try {
+            handshake()
+        } catch (e: Exception) {
+            // also when interrupted by a settings change: never leave the area claimed without a stream
+            Thread.interrupted()
+            runCatching { hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "stop")) }
+            throw e
+        }
+    }
+
+    private fun handshake() {
         Thread.sleep(200)
         val psk = clientKeyHex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
         val crypto = BcTlsCrypto(SecureRandom())
@@ -247,7 +266,6 @@ class HueStream(private val hue: Hue, private val area: Hue.Area, private val cl
                 Thread.sleep(500L * (attempt + 1))
             }
         }
-        hue.put("entertainment_configuration/$areaId", JSONObject().put("action", "stop"))
         throw last ?: IllegalStateException("DTLS handshake failed")
     }
 

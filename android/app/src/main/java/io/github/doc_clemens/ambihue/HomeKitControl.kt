@@ -1,116 +1,91 @@
 package io.github.doc_clemens.ambihue
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.wifi.WifiManager
-import android.util.Base64
+import android.os.SystemClock
 import android.util.Log
 import io.github.hapjava.accessories.SwitchAccessory
 import io.github.hapjava.characteristics.HomekitCharacteristicChangeCallback
-import io.github.hapjava.server.HomekitAccessoryCategories
-import io.github.hapjava.server.HomekitAuthInfo
-import io.github.hapjava.server.impl.HomekitRoot
-import io.github.hapjava.server.impl.HomekitServer
-import java.math.BigInteger
-import java.net.InetAddress
-import java.security.SecureRandom
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
-/** HomeKit identity and paired controllers survive service and device restarts. */
-class HomeKitIdentity(context: Context) : HomekitAuthInfo {
-    private val store = context.getSharedPreferences("homekit_identity", Context.MODE_PRIVATE)
-    private fun encode(b: ByteArray) = Base64.encodeToString(b, Base64.NO_WRAP)
-    private fun decode(s: String) = Base64.decode(s, Base64.NO_WRAP)
-    private fun save(k: String, v: String): String {
-        check(store.edit().putString(k, v).commit())
-        return v
-    }
-    private val pin = store.getString("pin", null) ?: run {
-        val random = SecureRandom()
-        var candidate: String
-        do {
-            val n = random.nextInt(100_000_000)
-            val digits = n.toString().padStart(8, '0')
-            candidate = digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5)
-        } while (candidate.replace("-", "").toSet().size == 1 || candidate == "123-45-678" || candidate == "876-54-321")
-        save("pin", candidate)
-    }
-    private val mac = store.getString("mac", null) ?: save("mac", HomekitServer.generateMac().split(":").joinToString(":") { it.padStart(2, '0').uppercase() })
-    private val salt = store.getString("salt", null)?.let { BigInteger(it) }
-        ?: BigInteger(save("salt", HomekitServer.generateSalt().toString()))
-    private val key = store.getString("key", null)?.let { decode(it) }
-        ?: HomekitServer.generateKey().also { save("key", encode(it)) }
-    private val setupId = store.getString("setupId", null) ?: save("setupId", buildString {
-        val chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
-        repeat(4) { append(chars[SecureRandom().nextInt(chars.length)]) }
-    })
-    override fun getPin() = pin
-    override fun getMac() = mac
-    override fun getSalt() = salt
-    override fun getPrivateKey() = key.copyOf()
-    override fun getSetupId() = setupId
-    private fun userKey(username: String) = "user:" + encode(username.toByteArray(Charsets.UTF_8))
-    override fun createUser(username: String, publicKey: ByteArray, isAdmin: Boolean) {
-        check(store.edit().putString(userKey(username), encode(publicKey)).putBoolean("admin:" + userKey(username), isAdmin).commit())
-    }
-    override fun removeUser(username: String) {
-        check(store.edit().remove(userKey(username)).remove("admin:" + userKey(username)).commit())
-    }
-    override fun listUsers(): Collection<String> = store.all.keys.filter { it.startsWith("user:") }
-        .map { String(decode(it.removePrefix("user:")), Charsets.UTF_8) }
-    override fun getUserPublicKey(username: String): ByteArray? = store.getString(userKey(username), null)?.let { decode(it) }
-    override fun userIsAdmin(username: String) = store.getBoolean("admin:" + userKey(username), false)
-    override fun hasUser() = listUsers().isNotEmpty()
-}
-
+/** Apple Home integration: publishes the sync switch and keeps it reachable for as long as the service runs. */
 class HomeKitControl(private val context: Context) {
-    private var server: HomekitServer? = null
-    private var root: HomekitRoot? = null
-    private var lock: WifiManager.MulticastLock? = null
-    private val accessory = SyncAccessory(context)
-    fun start() {
-        try {
-            val ip = WebConfig.localIp() ?: error("No local network address")
-            val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-            lock = wifi?.createMulticastLock("ambihue-homekit")?.apply { setReferenceCounted(false); acquire() }
-            val host = InetAddress.getByName(ip)
-            val s = HomekitServer(host, 51827, 2)
-            server = s
-            val r = s.createBridge(HomeKitIdentity(context), "AmbiHue Sync", HomekitAccessoryCategories.BRIDGES,
-                "AmbiHue", "AmbiHue Sync", "ambihue-sync", "0.8.3", "1")
-            root = r
-            r.addAccessory(accessory)
-            r.start()
-            started = true
-            Log.i("AmbiHue", "HomeKit server starting on $ip")
-        } catch (e: Exception) {
-            Log.w("AmbiHue", "HomeKit startup failed", e)
-            stop()
-        } catch (e: LinkageError) {
-            Log.w("AmbiHue", "HomeKit library unavailable", e)
-            stop()
-        }
+    private val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        ?.substringBefore('-')?.takeIf { it.matches(Regex("\\d+\\.\\d+\\.\\d+")) } ?: "0.0.0"
+    private val accessory = SyncAccessory(context, version)
+    private val pending = AtomicBoolean(false)
+    private val executor = Executors.newSingleThreadScheduledExecutor()
+    private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    /** Without this lock Wi-Fi drops the multicast queries iPhones use to find the bridge. */
+    private val multicast = context.getSystemService(WifiManager::class.java)
+        ?.createMulticastLock("ambihue-homekit")?.apply { setReferenceCounted(false) }
+
+    private val supervisor = HomeKitSupervisor(
+        endpoint = {
+            WebConfig.localIp()?.let { HomeKitSupervisor.Endpoint(connectivity.activeNetwork?.toString() ?: "none", it) }
+        },
+        suspendedMs = { SystemClock.elapsedRealtime() - SystemClock.uptimeMillis() },
+        launch = { HomeKitServer.launch(it.ip, HomeKitIdentity(context), accessory, version) },
+        onRunning = { started = it },
+        log = { message, error -> if (error == null) Log.i(TAG, message) else Log.w(TAG, message, error) },
+    )
+
+    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
+        override fun onAvailable(network: Network) = check()
+        override fun onLost(network: Network) = check()
+        override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = check()
     }
-    fun changed() = accessory.changed()
+
+    fun start() {
+        runCatching { multicast?.acquire() }
+        executor.scheduleWithFixedDelay({ checkNow() }, 0, 15, TimeUnit.SECONDS)
+        runCatching { connectivity.registerDefaultNetworkCallback(networkCallback) }
+            .onFailure { Log.w(TAG, "no network callback, checking every 15 s only", it) }
+    }
+
+    /**
+     * Something may have changed (network, wake-up, app opened): verify soon instead of at the next interval.
+     * A reconnect fires several events; wait until it settles so the server is not started on a dying network.
+     */
+    fun check() {
+        if (!pending.compareAndSet(false, true)) return
+        runCatching { executor.schedule({ pending.set(false); checkNow() }, 2, TimeUnit.SECONDS) }
+    }
+
+    // an exception escaping from the scheduled task would cancel all future checks
+    private fun checkNow() { runCatching { supervisor.check() }.onFailure { Log.w(TAG, "HomeKit check failed", it) } }
+
+    /** The sync mode changed: tell the Home app. */
+    fun changed() { runCatching { executor.execute { accessory.changed() } } }
+
+    fun stop() {
+        runCatching { connectivity.unregisterNetworkCallback(networkCallback) }
+        executor.execute { supervisor.stop(); runCatching { multicast?.release() } }
+        executor.shutdown()
+    }
+
     companion object {
+        private const val TAG = "AmbiHue"
+        /** True only while the bridge is really up and announced. */
         @Volatile var started = false
             private set
     }
-    fun stop() {
-        started = false
-        runCatching { root?.stop() }; root = null
-        runCatching { server?.stop() }; server = null
-        runCatching { if (lock?.isHeld == true) lock?.release() }; lock = null
-    }
 }
 
-private class SyncAccessory(private val context: Context) : SwitchAccessory {
+private class SyncAccessory(private val context: Context, private val version: String) : SwitchAccessory {
     @Volatile private var callback: HomekitCharacteristicChangeCallback? = null
     override fun getId() = 2
     override fun getName() = CompletableFuture.completedFuture("AmbiHue Sync")
     override fun getSerialNumber() = CompletableFuture.completedFuture("ambihue-switch")
     override fun getModel() = CompletableFuture.completedFuture("AmbiHue Sync")
     override fun getManufacturer() = CompletableFuture.completedFuture("AmbiHue")
-    override fun getFirmwareRevision() = CompletableFuture.completedFuture("0.8.3")
+    override fun getFirmwareRevision() = CompletableFuture.completedFuture(version)
     override fun identify() { }
     override fun getSwitchState() = CompletableFuture.completedFuture(Prefs(context).mode != "off")
     override fun setSwitchState(state: Boolean): CompletableFuture<Void> {

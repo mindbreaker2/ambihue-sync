@@ -43,6 +43,9 @@ class AccessoryHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
   @Override
   public void channelInactive(ChannelHandlerContext ctx) throws Exception {
     LOGGER.trace("Terminated HomeKit connection from " + ctx.channel().remoteAddress().toString());
+    if (connection != null) {
+      connection.close(); // AmbiHue patch: release the subscriptions of a gone controller
+    }
     super.channelInactive(ctx);
   }
 

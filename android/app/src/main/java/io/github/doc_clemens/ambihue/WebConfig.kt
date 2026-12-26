@@ -1,6 +1,7 @@
 package io.github.doc_clemens.ambihue
 
 import android.content.Context
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.Inet4Address
@@ -16,22 +17,29 @@ import kotlin.concurrent.thread
  * accessible to devices on the local network.
  */
 class WebConfig(private val ctx: Context, private val prefs: Prefs) {
-    private var server: ServerSocket? = null
+    @Volatile private var server: ServerSocket? = null
+    @Volatile private var stopped = false
     @Volatile private var tvPending: Pair<JointSpace, JointSpace.Pending>? = null
 
     fun start() {
         thread(name = "ambihue-web", isDaemon = true) {
-            runCatching {
-                val s = ServerSocket(PORT); server = s
-                while (!s.isClosed) {
-                    val c = runCatching { s.accept() }.getOrNull() ?: break
-                    thread(isDaemon = true) { runCatching { handle(c) }; runCatching { c.close() } }
-                }
+            // a port still in use or a socket killed by the system must not end the settings page for good
+            while (!stopped) {
+                runCatching { serve() }.onFailure { if (!stopped) Log.w("AmbiHue", "web server restarting", it) }
+                if (!stopped) runCatching { Thread.sleep(3000) }
             }
         }
     }
 
-    fun stop() { runCatching { server?.close() } }
+    private fun serve() = ServerSocket(PORT).use { s ->
+        server = s
+        while (!stopped) {
+            val c = s.accept()
+            thread(isDaemon = true) { runCatching { handle(c) }; runCatching { c.close() } }
+        }
+    }
+
+    fun stop() { stopped = true; runCatching { server?.close() } }
 
     // ------------------------------------------------------------------ HTTP
     private class Req(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>, val raw: ByteArray) {

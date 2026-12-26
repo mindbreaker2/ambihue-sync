@@ -1,0 +1,82 @@
+[
+  {
+    "group": "org.jetbrains.kotlin",
+    "artifact": "kotlin-stdlib",
+    "version": "1.7.10",
+    "size": 1524620,
+    "sha256": "e771fe74250a943e8f6346713201ff1d8cb95c3a5d1a91a22b65a9e04f6a8901",
+    "sha1": "d2abf9e77736acc4450dc4a3f707fa2c10f5099d"
+  },
+  {
+    "group": "org.jetbrains.kotlin",
+    "artifact": "kotlin-compiler-embeddable",
+    "version": "1.7.10",
+    "size": 52519601,
+    "sha256": "470ba8941794f818a34b0a8f387ee27e44268e95a108322d18d9749ae345e22b",
+    "sha1": "909803167c98606fcf22b4c848647c68e351d48d"
+  },
+  {
+    "group": "org.jetbrains.kotlin",
+    "artifact": "kotlin-reflect",
+    "version": "1.7.10",
+    "size": 3119699,
+    "sha256": "187c5e5a588a6ed18c3a41b54df138a5944121bdb396be1c3fa4abee67397955",
+    "sha1": "165e600dfea6185cf5efa700756294cc4904dbeb"
+  },
+  {
+    "group": "org.jetbrains.kotlin",
+    "artifact": "kotlin-script-runtime",
+    "version": "1.7.10",
+    "size": 42166,
+    "sha256": "84bfc2aa4eec6768113930cdaef8b5b9f59ac4138fbca3b11300fff4d076950c",
+    "sha1": "c99c87a6988d8fd8d5142e9ed5c9f34a7cf561ee"
+  },
+  {
+    "group": "org.jetbrains.intellij.deps",
+    "artifact": "trove4j",
+    "version": "1.0.20200330",
+    "size": 572985,
+    "sha256": "c5fd725bffab51846bf3c77db1383c60aaaebfe1b7fe2f00d23fe1b7df0a439d",
+    "sha1": "3afb14d5f9ceb459d724e907a21145e8ff394f02"
+  },
+  {
+    "group": "org.jetbrains",
+    "artifact": "annotations",
+    "version": "13.0",
+    "size": 17536,
+    "sha256": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478",
+    "sha1": "919f0dfe192fb4e063e7dacadee7f8bb9a2672a9"
+  },
+  {
+    "group": "org.json",
+    "artifact": "json",
+    "version": "20180813",
+    "size": 64597,
+    "sha256": "518080049ba83181914419d11a25d9bc9833a2d729b6a6e7469fa52851356da8",
+    "sha1": "8566b2b0391d9d4479ea225645c6ed47ef17fe41"
+  },
+  {
+    "group": "org.bouncycastle",
+    "artifact": "bcprov-jdk18on",
+    "version": "1.78.1",
+    "size": 8324412,
+    "sha256": "add5915e6acfc6ab5836e1fd8a5e21c6488536a8c1f21f386eeb3bf280b702d7",
+    "sha1": "39e9e45359e20998eb79c1828751f94a818d25f8"
+  },
+  {
+    "group": "org.bouncycastle",
+    "artifact": "bctls-jdk18on",
+    "version": "1.78.1",
+    "size": 1415755,
+    "sha256": "483bd1582d3957adfe100747f22c6da0ff9532d6464f9c454181f99bfa44e52b",
+    "sha1": "d15b33dde190c21124fbde8dd712defe22bb8bfe"
+  },
+  {
+    "group": "org.bouncycastle",
+    "artifact": "bcutil-jdk18on",
+    "version": "1.78.1",
+    "size": 705135,
+    "sha256": "d9fa56f97b0f761ce3bc8d9d74c5d7137a987bf5bd3abfe1003f9bafa45a1d2f",
+    "sha1": "5353ca39fe2f148dab9ca1d637a43d0750456254"
+  }
+]
